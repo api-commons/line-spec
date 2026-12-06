@@ -396,6 +396,9 @@ for (const suite of suites) {
     c.config.listen = `127.0.0.1:${port}`;
     seen = []; collected = [];
     stateSeed = c.state?.seed ?? {}; stateTotals = {}; stateLog = [];
+    // Shared limits count in clock-aligned windows: a case that straddled a
+    // minute boundary would start again from zero mid-case. Start it with time to spare.
+    if (c.state) { const left = 60000 - (Date.now() % 60000); if (left < 15000) await new Promise((r) => setTimeout(r, left + 250)); }
     servedBoundaries.clear();
     for (const [name, spec] of Object.entries(c.boundaries ?? {})) serveBoundary(name, spec);
     const line = startLine(c.config);
