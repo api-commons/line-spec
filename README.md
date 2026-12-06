@@ -8,8 +8,8 @@ This repository is the **specification**: the configuration schema, the boundary
 |---|---|---|
 | `line-go` | `github.com/api-commons/line-go` | core + all six modules (54/54) |
 | `line-js` | `@api-commons/line` | core + all six modules (54/54) |
-| `line-python` | `apicommons-line` | planned |
-| `line-java` | `org.apicommons:line` | planned |
+| `line-python` | `apicommons-line` | core + all six modules (54/54) |
+| `line-java` | `org.apicommons:line` | core + all six modules (54/54) |
 
 ## The vocabulary
 
@@ -47,7 +47,7 @@ modules:
   telemetry: { otlp: https://otel.example.com }
 ```
 
-The modules defined in 0.1 are `timeouts`, `auth` (API key, JWT), `rateLimit`, `cors`, `telemetry` and `routes` (prefix rules, or routes derived from an OpenAPI and Overlay). Exactly what each module does is in [MODULES.md](MODULES.md). All are **draft** until they pass in all four implementations; today they pass in Go and JavaScript (`routes.overlay` excepted, which every implementation refuses for now).
+The modules defined in 0.1 are `timeouts`, `auth` (API key, JWT), `rateLimit`, `cors`, `telemetry` and `routes` (prefix rules, or routes derived from an OpenAPI and Overlay). Exactly what each module does is in [MODULES.md](MODULES.md). All are **draft** until they pass in all four implementations; today they pass in all four (`routes.overlay` excepted, which every implementation refuses for now).
 
 **A line never ignores a setting.** An invalid configuration, an unknown key, or a module the implementation does not provide is a refusal to start, never a silent default. That rule is itself a conformance case.
 
@@ -76,7 +76,7 @@ The runner starts your line as a process with a generated configuration, sends i
 
 ## Status
 
-`line-go` and `line-js` pass all 54 cases. Next: `line-python` and `line-java`, then boundaries (central policy) and federation.
+All four implementations pass all 54 cases. Next: boundaries (central policy) and federation.
 
 ## Part of API Commons
 
