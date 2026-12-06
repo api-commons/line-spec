@@ -288,6 +288,8 @@ function matchJson(body, want) {
 
 /* -------------------------------------------------------------------- cli */
 
+const fillFiles = (m, path) => JSON.parse(JSON.stringify(m).replace(/\{f:([\w.-]+)\}/g, (_, n) => path(n).replaceAll("\\", "\\\\")));
+
 // A CLI case runs the implementation's command with arguments in place of
 // {config}, against files the case writes ({f:name} is the file's path).
 async function runCli(c) {
@@ -297,14 +299,28 @@ async function runCli(c) {
   const fails = [];
   for (const [i, step] of c.cli.entries()) {
     const args = step.args.replace(/\{f:([\w.-]+)\}/g, (_, n) => path(n));
-    const child = spawn(cmd.replaceAll("{config}", args), { shell: true, stdio: ["ignore", "pipe", "pipe"] });
     let out = "", err = "";
+    const child = spawn(cmd.replaceAll("{config}", args), { shell: true, stdio: [step.stdin ? "pipe" : "ignore", "pipe", "pipe"] });
+    if (step.stdin) {
+      // JSON-RPC messages, one per line; stdin closes once every request is answered (or after 10 s)
+      const msgs = step.stdin.map((m) => JSON.stringify(fillFiles(m, path)));
+      child.stdin.write(msgs.join("\n") + "\n");
+      const want = step.stdin.filter((m) => m.id !== undefined).length;
+      const t0 = Date.now();
+      (async () => { while (Date.now() - t0 < 10000 && (out.match(/\n/g) ?? []).length < want) await sleep(50); child.stdin.end(); })();
+    }
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err += d));
     const code = await Promise.race([new Promise((r) => child.on("exit", r)), sleep(15000).then(() => { child.kill(); return "timeout"; })]);
     const e = step.expect, f = [];
     if (e.exit === "nonzero" ? code === 0 || code === "timeout" : e.exit !== undefined && code !== e.exit) f.push(`exit ${code}, expected ${e.exit}`);
     if (e.json) f.push(...matchJson(out, e.json));
+    if (e.jsonLines) {
+      // Responses keyed by JSON-RPC id: {"2.result.tools.0.name": "line_init"}
+      const byId = {};
+      for (const l of out.split("\n").filter((x) => x.trim())) { try { const m = JSON.parse(l); if (m.id !== undefined) byId[m.id] = m; } catch { f.push(`stdout line is not JSON: ${l.slice(0, 120)}`); } }
+      f.push(...matchJson(JSON.stringify(byId), e.jsonLines));
+    }
     for (const t of e.stdoutContains ?? []) if (!out.includes(t)) f.push(`stdout does not contain ${JSON.stringify(t)}`);
     for (const [name, want] of Object.entries(e.files ?? {})) {
       let text = null; try { text = readFileSync(path(name), "utf8"); } catch {}

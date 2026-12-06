@@ -32,3 +32,17 @@ With `--json` it answers `{"valid": true|false, "errors": [{"path": "<dotted pat
 ## line explain &lt;config&gt; [--json]
 
 What this line does, in plain language, module by module in the order they apply. With `--json`: `{"mode": "...", "upstream": "...", "boundary": "<url or null>", "modules": [{"module": "<name>", "does": "<one sentence>"}]}`.
+
+## line mcp
+
+Serves the same functions to any agent as a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio: newline-delimited JSON-RPC 2.0, protocol version `2025-06-18`. Add it to an agent as the command `line mcp`.
+
+| Tool | Arguments | Result (`structuredContent`) |
+|---|---|---|
+| `line_init` | `from`, `out` (required), `mode`, `upstream`, `force` | what `init --json` answers |
+| `line_check` | `config` (required) | what `check --json` answers |
+| `line_explain` | `config` (required) | what `explain --json` answers |
+| `line_module` | `module` (optional) | `{"modules": [{"module", "does", "example", "docs"}]}`: what each module does, a YAML block that turns it on, and where it is specified; one module when named, every module this build provides when not |
+| `line_usage` | `url` (default `http://127.0.0.1:8080/_line/usage`) | the usage a running line's `meter` exposes |
+
+Every result also carries its JSON as one `text` content block. A tool that fails — a refusal, a file that exists, a line that cannot be reached — answers with `isError: true` and a message saying what to do, never a protocol error. An agent's loop is: `line_init`, `line_check` (and edit the file until it is valid, using `line_module` to learn each module), run the line, then `line_usage`.

@@ -332,6 +332,308 @@
           }
         }
       ]
+    },
+    {
+      "id": "mcp-tools",
+      "spec": "line mcp initializes and lists its five tools.",
+      "cli": [
+        {
+          "args": "mcp",
+          "stdin": [
+            {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {
+                  "name": "conformance",
+                  "version": "0.1"
+                }
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "notifications/initialized"
+            },
+            {
+              "jsonrpc": "2.0",
+              "id": 2,
+              "method": "tools/list"
+            }
+          ],
+          "expect": {
+            "jsonLines": {
+              "1.result.protocolVersion": "2025",
+              "1.result.serverInfo.name": "line",
+              "2.result.tools.0.name": "line_",
+              "2.result.tools.4.name": "line_",
+              "2.result.tools.0.inputSchema.type": "object"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mcp-check",
+      "spec": "line_check answers with what check --json answers, and the same fixes.",
+      "files": {
+        "good.json": {
+          "line": "0.1",
+          "mode": "reverse",
+          "listen": "127.0.0.1:0",
+          "upstream": "${UPSTREAM}",
+          "modules": {
+            "meter": {
+              "expose": "/_line/usage"
+            }
+          }
+        },
+        "bad.json": {
+          "line": "0.1",
+          "mode": "reverse",
+          "listen": "127.0.0.1:0",
+          "upstream": "${UPSTREAM}",
+          "modules": {
+            "everythingElse": {}
+          }
+        }
+      },
+      "cli": [
+        {
+          "args": "mcp",
+          "stdin": [
+            {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {
+                  "name": "conformance",
+                  "version": "0.1"
+                }
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "notifications/initialized"
+            },
+            {
+              "jsonrpc": "2.0",
+              "id": 2,
+              "method": "tools/call",
+              "params": {
+                "name": "line_check",
+                "arguments": {
+                  "config": "{f:good.json}"
+                }
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "id": 3,
+              "method": "tools/call",
+              "params": {
+                "name": "line_check",
+                "arguments": {
+                  "config": "{f:bad.json}"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "jsonLines": {
+              "2.result.structuredContent.valid": true,
+              "3.result.structuredContent.valid": false,
+              "3.result.structuredContent.errors.0.path": "modules",
+              "3.result.structuredContent.errors.0.fix": "*",
+              "3.result.content.0.type": "text"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mcp-init-explain",
+      "spec": "line_init writes a line an agent can then explain.",
+      "cli": [
+        {
+          "args": "mcp",
+          "stdin": [
+            {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {
+                  "name": "conformance",
+                  "version": "0.1"
+                }
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "notifications/initialized"
+            },
+            {
+              "jsonrpc": "2.0",
+              "id": 2,
+              "method": "tools/call",
+              "params": {
+                "name": "line_init",
+                "arguments": {
+                  "from": "${OPENAPI_PATH}",
+                  "out": "{f:out.yaml}"
+                }
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "id": 3,
+              "method": "tools/call",
+              "params": {
+                "name": "line_explain",
+                "arguments": {
+                  "config": "{f:out.yaml}"
+                }
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "id": 4,
+              "method": "tools/call",
+              "params": {
+                "name": "line_init",
+                "arguments": {
+                  "from": "${OPENAPI_PATH}",
+                  "out": "{f:out.yaml}"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "jsonLines": {
+              "2.result.structuredContent.written": "out.yaml",
+              "3.result.structuredContent.modules.0.module": "routes",
+              "3.result.structuredContent.modules.1.module": "meter",
+              "4.result.isError": true
+            },
+            "files": {
+              "out.yaml": {
+                "contains": [
+                  "meter:"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mcp-module",
+      "spec": "line_module teaches a module: what it does, how to turn it on, where it is specified.",
+      "cli": [
+        {
+          "args": "mcp",
+          "stdin": [
+            {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {
+                  "name": "conformance",
+                  "version": "0.1"
+                }
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "notifications/initialized"
+            },
+            {
+              "jsonrpc": "2.0",
+              "id": 2,
+              "method": "tools/call",
+              "params": {
+                "name": "line_module",
+                "arguments": {
+                  "module": "rateLimit"
+                }
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "id": 3,
+              "method": "tools/call",
+              "params": {
+                "name": "line_module",
+                "arguments": {}
+              }
+            }
+          ],
+          "expect": {
+            "jsonLines": {
+              "2.result.structuredContent.modules.0.module": "rateLimit",
+              "2.result.structuredContent.modules.0.example": "rateLimit:",
+              "2.result.structuredContent.modules.0.docs": "MODULES.md#ratelimit",
+              "3.result.structuredContent.modules.6.module": "*"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mcp-usage-unreachable",
+      "spec": "line_usage of a line that is not running is a tool error saying so, not a protocol error.",
+      "cli": [
+        {
+          "args": "mcp",
+          "stdin": [
+            {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {
+                  "name": "conformance",
+                  "version": "0.1"
+                }
+              }
+            },
+            {
+              "jsonrpc": "2.0",
+              "method": "notifications/initialized"
+            },
+            {
+              "jsonrpc": "2.0",
+              "id": 2,
+              "method": "tools/call",
+              "params": {
+                "name": "line_usage",
+                "arguments": {
+                  "url": "${UNREACHABLE}/_line/usage"
+                }
+              }
+            }
+          ],
+          "expect": {
+            "jsonLines": {
+              "2.result.isError": true,
+              "2.result.content.0.text": "*"
+            }
+          }
+        }
+      ]
     }
   ]
 }
