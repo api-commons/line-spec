@@ -5,7 +5,7 @@
  * upstreams, the identity provider and the telemetry collector it provides
  * saw. Node 18+ standard library only.
  *
- *   node conformance/run.mjs --cmd "<command with {config}>" [--suite core|modules|all] [--only <case-id>]
+ *   node conformance/run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|cli|all] [--only <case-id>]
  *
  * {config} is replaced with the path of a JSON config file (JSON is YAML, so a
  * line that reads YAML reads it too).
@@ -32,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
 const cmd = arg("cmd");
-if (!cmd) { console.error('Usage: run.mjs --cmd "<command with {config}>" [--suite core|modules|all] [--only id]'); process.exit(2); }
+if (!cmd) { console.error('Usage: run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|cli|all] [--only id]'); process.exit(2); }
 const suiteName = arg("suite", "all");
 const suites = readdirSync(join(here, "cases")).filter((f) => f.endsWith(".json")).sort()
   .map((f) => JSON.parse(readFileSync(join(here, "cases", f), "utf8")))
@@ -52,6 +52,19 @@ function echo(id) {
     req.on("end", async () => {
       const record = { server: id, method: req.method, path: req.url, headers: req.headers, body };
       seen.push(record);
+      const ai = req.url.match(/^\/ai\/(openai|anthropic|stream)\/(\d+)\/(\d+)/);
+      if (ai) {
+        const [, shape, inT, outT] = ai, n = (x) => Number(x);
+        if (shape === "stream") {
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(`data: {"choices":[{"delta":{"content":"hel"}}]}\n\n`);
+          res.write(`data: {"choices":[{"delta":{"content":"lo"}}],"usage":{"prompt_tokens":${n(inT)},"completion_tokens":${n(outT)}}}\n\n`);
+          return res.end("data: [DONE]\n\n");
+        }
+        const usage = shape === "openai" ? { prompt_tokens: n(inT), completion_tokens: n(outT) } : { input_tokens: n(inT), output_tokens: n(outT) };
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ id: "msg_1", content: "hello", usage }));
+      }
       const m = req.url.match(/^\/(slow|status)\/(\d+)/);
       if (m?.[1] === "slow") await sleep(Number(m[2]));
       if (m?.[1] === "status") {
@@ -139,13 +152,20 @@ writeFileSync(join(fixtures, "keys.json"), JSON.stringify({ keys: [
 ] }, null, 2));
 writeFileSync(join(fixtures, "openapi.json"), JSON.stringify({
   openapi: "3.1.0", info: { title: "Orders", version: "1" },
-  paths: { "/orders": { get: {}, post: {} }, "/orders/{id}": { get: {} } },
+  servers: [{ url: UPSTREAM }],
+  components: { securitySchemes: { key: { type: "apiKey", in: "header", name: "x-api-key" } } },
+  paths: { "/orders": { get: { operationId: "listOrders" }, post: { operationId: "createOrder" } }, "/orders/{id}": { get: { operationId: "getOrder" } } },
+}, null, 2));
+writeFileSync(join(fixtures, "apis.json"), JSON.stringify({
+  name: "Orders", apis: [{ name: "Orders API", baseURL: UPSTREAM, properties: [{ type: "OpenAPI", url: pathToFileURL(join(fixtures, "openapi.json")).href }] }],
 }, null, 2));
 const KEYS_FILE = pathToFileURL(join(fixtures, "keys.json")).href;
 const OPENAPI_FILE = pathToFileURL(join(fixtures, "openapi.json")).href;
 writeFileSync(join(fixtures, "boundary-key.jwk"), JSON.stringify({ ...boundaryKey.publicKey.export({ format: "jwk" }), alg: "ES256", use: "sig" }));
 const BOUNDARY_KEY = pathToFileURL(join(fixtures, "boundary-key.jwk")).href;
-const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, BOUNDARY_KEY };
+const APIS_JSON_FILE = pathToFileURL(join(fixtures, "apis.json")).href;
+const OPENAPI_PATH = join(fixtures, "openapi.json");
+const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, OPENAPI_PATH, APIS_JSON_FILE, BOUNDARY_KEY };
 
 /* --------------------------------------------------------------- the line */
 
@@ -220,6 +240,7 @@ async function check(e, got, ms, before) {
     let j = null; try { j = JSON.parse(got.body); } catch {}
     for (const [k, v] of Object.entries(e.json)) if (j?.[k] !== v) fails.push(`response JSON ${k}: ${j?.[k]}, expected ${v}`);
   }
+  if (e.jsonPath) fails.push(...matchJson(got.body, e.jsonPath));
   if (e.maxMs !== undefined && ms > e.maxMs) fails.push(`took ${ms} ms, expected at most ${e.maxMs}`);
   if (e.upstreamNotCalled && mine.length) fails.push(`the upstream received ${mine[0].method} ${mine[0].path}, which the line must refuse`);
   const u = e.upstream;
@@ -247,6 +268,59 @@ async function check(e, got, ms, before) {
   return fails;
 }
 
+// {"totals.calls": 2, "operations.0.operation": "GET /orders"}: numbers equal
+// (to 1e-6), strings contained, booleans and null equal, ">0" any positive
+// number, "*" any non-empty string.
+function matchJson(body, want) {
+  let j; try { j = JSON.parse(body); } catch { return [`not JSON: ${String(body).slice(0, 120)}`]; }
+  const fails = [];
+  for (const [path, v] of Object.entries(want)) {
+    const got = path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), j);
+    const ok = v === "*" ? typeof got === "string" && got.length > 0
+      : v === ">0" ? typeof got === "number" && got > 0
+      : typeof v === "number" ? typeof got === "number" && Math.abs(got - v) < 1e-6
+      : typeof v === "string" ? typeof got === "string" && got.includes(v)
+      : got === v;
+    if (!ok) fails.push(`JSON ${path}: ${JSON.stringify(got)}, expected ${typeof v === "string" && v !== ">0" && v !== "*" ? "to contain " : ""}${JSON.stringify(v)}`);
+  }
+  return fails;
+}
+
+/* -------------------------------------------------------------------- cli */
+
+// A CLI case runs the implementation's command with arguments in place of
+// {config}, against files the case writes ({f:name} is the file's path).
+async function runCli(c) {
+  const dir = mkdtempSync(join(tmpdir(), "line-cli-"));
+  const path = (name) => join(dir, name);
+  for (const [name, body] of Object.entries(c.files ?? {})) writeFileSync(path(name), typeof body === "string" ? body : JSON.stringify(body, null, 2));
+  const fails = [];
+  for (const [i, step] of c.cli.entries()) {
+    const args = step.args.replace(/\{f:([\w.-]+)\}/g, (_, n) => path(n));
+    const child = spawn(cmd.replaceAll("{config}", args), { shell: true, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "", err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    const code = await Promise.race([new Promise((r) => child.on("exit", r)), sleep(15000).then(() => { child.kill(); return "timeout"; })]);
+    const e = step.expect, f = [];
+    if (e.exit === "nonzero" ? code === 0 || code === "timeout" : e.exit !== undefined && code !== e.exit) f.push(`exit ${code}, expected ${e.exit}`);
+    if (e.json) f.push(...matchJson(out, e.json));
+    for (const t of e.stdoutContains ?? []) if (!out.includes(t)) f.push(`stdout does not contain ${JSON.stringify(t)}`);
+    for (const [name, want] of Object.entries(e.files ?? {})) {
+      let text = null; try { text = readFileSync(path(name), "utf8"); } catch {}
+      if (text === null) { f.push(`${name} was not written`); continue; }
+      for (const t of want.contains ?? []) if (!text.includes(t)) f.push(`${name} does not contain ${JSON.stringify(t)}`);
+      for (const t of want.absent ?? []) if (text.includes(t)) f.push(`${name} contains ${JSON.stringify(t)}, which it must not`);
+    }
+    if (f.length) {
+      fails.push(...f.map((x) => `step ${i + 1} (${step.args}): ${x}`));
+      if ((out + err).trim()) fails.push(`        output: ${(out + err).trim().split("\n").slice(-4).join(" | ")}`);
+      break;
+    }
+  }
+  return fails;
+}
+
 /* -------------------------------------------------------------------- run */
 
 function fill(node, tokens) {
@@ -262,6 +336,12 @@ for (const suite of suites) {
   console.log(`\n# ${suite.suite}`);
   for (const raw of suite.cases.filter((c) => !only || c.id === only)) {
     const c = fill(raw, raw.tokens ?? {});
+    if (c.cli) {
+      const fails = await runCli(c);
+      if (fails.length) { failed++; console.log(`FAIL  ${raw.id} — ${raw.spec}`); for (const f of fails) console.log(`        ${f}`); }
+      else { passed++; console.log(`pass  ${raw.id}`); }
+      continue;
+    }
     const steps = c.steps ?? [{ request: c.request, expect: c.expect }];
     const port = await freePort();
     c.config.listen = `127.0.0.1:${port}`;

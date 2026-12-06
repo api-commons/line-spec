@@ -1,0 +1,34 @@
+# Line 0.1 command line
+
+Every implementation ships one command, `line`, that a person or an agent can drive without knowing how a gateway works. It writes a working configuration, says exactly what is wrong with one and how to fix it, and explains what a line does. With `--json`, every command answers in JSON for an agent to act on.
+
+The conformance cases are in [conformance/cases/cli.json](conformance/cases/cli.json).
+
+## line &lt;config&gt;
+
+Runs a line (also `line run <config>`).
+
+## line init --from &lt;source&gt; [--out &lt;file&gt;] [--mode reverse|forward] [--force] [--json]
+
+Writes a configuration that starts as it is, with a comment on every setting saying what it does, so whoever reads it learns as they go. `--out` defaults to `line.yaml`; an existing file is never overwritten without `--force`.
+
+`--from` is a URL or a file:
+
+| Source | What `init` writes |
+|---|---|
+| An **OpenAPI** document (has `openapi:`) | `upstream` from `servers[0].url`; `routes.openapi` pointing at the document, so only its operations pass; `meter`, so the line reports the API's economics from the first call; and, as comments, the `auth` its `securitySchemes` call for. |
+| An **APIs.json** index (has `apis:`) | The same, from the first API's `baseURL` and its `OpenAPI` property. |
+| Any other URL | A plain reverse line in front of it, with `meter`. |
+| `--mode forward` | A forward line, with `meter` breaking consumption down by the provider called. HTTPS calls are tunnels the line cannot read; for token-level economics of one provider, `init --from` that provider's URL and point your SDK's base URL at the line. |
+
+With `--json` it answers `{"written": "<file>", "modules": [...], "next": ["<what to do next>", ...]}`.
+
+## line check &lt;config&gt; [--json]
+
+Everything a line does before it listens — reading the configuration, every module, the boundary chain — without listening. Exit `0` when it would start, `1` when it would refuse.
+
+With `--json` it answers `{"valid": true|false, "errors": [{"path": "<dotted path>", "message": "<what is wrong>", "fix": "<what to do>"}]}`. `path` names the setting (`modules.cors.origins`, `boundary`, `upstream`); `fix` is a concrete instruction an agent can follow.
+
+## line explain &lt;config&gt; [--json]
+
+What this line does, in plain language, module by module in the order they apply. With `--json`: `{"mode": "...", "upstream": "...", "boundary": "<url or null>", "modules": [{"module": "<name>", "does": "<one sentence>"}]}`.

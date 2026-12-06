@@ -1,0 +1,648 @@
+{
+  "suite": "meter",
+  "description": "The economics module, as MODULES.md specifies it.",
+  "cases": [
+    {
+      "id": "meter-counts",
+      "spec": "Calls reaching the upstream are counted by operation and consumer; the usage request is not.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/2"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "line": "orders-edge",
+              "direction": "produced",
+              "currency": "USD",
+              "totals.calls": 2,
+              "totals.errors": 0,
+              "totals.bytesOut": ">0",
+              "operations.0.operation": "GET /orders",
+              "operations.0.consumer": "anonymous",
+              "operations.0.calls": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-price-per-call",
+      "spec": "A matching price rule prices every call.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "call": 0.25
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "totals.calls": 4,
+              "totals.cost": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-errors-not-priced",
+      "spec": "Errors are counted and never priced.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "call": 1
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/status/500"
+          },
+          "expect": {
+            "status": 500
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/status/404"
+          },
+          "expect": {
+            "status": 404
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "totals.calls": 3,
+              "totals.errors": 2,
+              "totals.cost": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-operation-from-openapi",
+      "spec": "With routes.openapi, the operation is the matched operationId, and the first matching price rule applies.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_FILE}"
+          },
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "operation": "getOrder",
+                "call": 1
+              },
+              {
+                "call": 0.1
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "totals.cost": 1.1,
+              "operations.0.operation": "getOrder",
+              "operations.0.cost": 1,
+              "operations.1.operation": "listOrders",
+              "operations.1.cost": 0.1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-megabyte",
+      "spec": "Bytes are priced per 10^6 bytes in and out.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "megabyte": 1000000
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/orders",
+            "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "totals.bytesIn": 100,
+              "totals.bytesOut": ">0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-tokens-openai",
+      "spec": "Tokens are read from an OpenAI-shaped usage object and priced per million.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "inputTokens": 10,
+                "outputTokens": 20
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/ai/openai/100000/50000"
+          },
+          "expect": {
+            "status": 200,
+            "bodyContains": "\"prompt_tokens\":100000"
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "totals.inputTokens": 100000,
+              "totals.outputTokens": 50000,
+              "totals.cost": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-tokens-anthropic",
+      "spec": "Tokens are read from an Anthropic-shaped usage object.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "inputTokens": 1,
+                "outputTokens": 1
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/ai/anthropic/300000/200000"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "totals.inputTokens": 300000,
+              "totals.outputTokens": 200000,
+              "totals.cost": 0.5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-tokens-stream",
+      "spec": "Tokens are read from the last usage in an event stream, which reaches the client unchanged.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/ai/stream/7/9"
+          },
+          "expect": {
+            "status": 200,
+            "bodyContains": "data: [DONE]"
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "totals.inputTokens": 7,
+              "totals.outputTokens": 9
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-consumer",
+      "spec": "The consumer is the identity auth established.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          },
+          "meter": {
+            "expose": "/_line/usage"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 401
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "totals.calls": 1,
+              "operations.0.consumer": "acme"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-price-by-method",
+      "spec": "A price rule can match on method.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "method": "POST",
+                "call": 2
+              },
+              {
+                "call": 0
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "POST",
+            "path": "/orders",
+            "body": "{}"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "totals.cost": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-forward",
+      "spec": "In forward mode the meter reports consumption, broken down by the provider called.",
+      "config": {
+        "line": "0.1",
+        "mode": "forward",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "host": "127.0.0.1",
+                "call": 0.5
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/x",
+            "absolute": "${UPSTREAM}/orders"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "jsonPath": {
+              "direction": "consumed",
+              "totals.calls": 1,
+              "totals.cost": 0.5,
+              "operations.0.operation": "GET 127.0.0.1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-unknown-setting",
+      "spec": "An unknown meter setting is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "budget": 10
+          }
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    }
+  ]
+}

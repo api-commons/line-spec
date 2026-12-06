@@ -1,0 +1,337 @@
+{
+  "suite": "cli",
+  "description": "The line command, as CLI.md specifies it.",
+  "cases": [
+    {
+      "id": "cli-check-valid",
+      "spec": "check exits 0 and says so for a configuration that would start.",
+      "files": {
+        "line.json": {
+          "line": "0.1",
+          "mode": "reverse",
+          "listen": "127.0.0.1:0",
+          "upstream": "${UPSTREAM}",
+          "modules": {
+            "cors": {
+              "origins": [
+                "https://a.example"
+              ]
+            }
+          }
+        }
+      },
+      "cli": [
+        {
+          "args": "check {f:line.json} --json",
+          "expect": {
+            "exit": 0,
+            "json": {
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-check-unknown-module",
+      "spec": "check names the unknown module and how to fix it.",
+      "files": {
+        "line.json": {
+          "line": "0.1",
+          "mode": "reverse",
+          "listen": "127.0.0.1:0",
+          "upstream": "${UPSTREAM}",
+          "modules": {
+            "everythingElse": {}
+          }
+        }
+      },
+      "cli": [
+        {
+          "args": "check {f:line.json} --json",
+          "expect": {
+            "exit": 1,
+            "json": {
+              "valid": false,
+              "errors.0.path": "modules",
+              "errors.0.message": "everythingElse",
+              "errors.0.fix": "*"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-check-bad-setting",
+      "spec": "check points at the module whose setting is wrong.",
+      "files": {
+        "line.json": {
+          "line": "0.1",
+          "mode": "reverse",
+          "listen": "127.0.0.1:0",
+          "upstream": "${UPSTREAM}",
+          "modules": {
+            "cors": {
+              "origins": [
+                "https://a.example"
+              ],
+              "origin": "typo"
+            }
+          }
+        }
+      },
+      "cli": [
+        {
+          "args": "check {f:line.json} --json",
+          "expect": {
+            "exit": 1,
+            "json": {
+              "valid": false,
+              "errors.0.path": "modules.cors"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-check-boundary",
+      "spec": "check refuses what start would refuse: a boundary that cannot be fetched.",
+      "files": {
+        "line.json": {
+          "line": "0.1",
+          "mode": "reverse",
+          "listen": "127.0.0.1:0",
+          "upstream": "${UPSTREAM}",
+          "modules": {
+            "cors": {
+              "origins": [
+                "https://a.example"
+              ]
+            }
+          },
+          "boundary": {
+            "url": "${UNREACHABLE}/b.json"
+          }
+        }
+      },
+      "cli": [
+        {
+          "args": "check {f:line.json} --json",
+          "expect": {
+            "exit": 1,
+            "json": {
+              "valid": false,
+              "errors.0.path": "boundary"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-explain",
+      "spec": "explain lists what the line does, module by module, in the order they apply.",
+      "files": {
+        "line.json": {
+          "line": "0.1",
+          "mode": "reverse",
+          "listen": "127.0.0.1:0",
+          "upstream": "${UPSTREAM}",
+          "modules": {
+            "meter": {},
+            "rateLimit": {
+              "limit": 5,
+              "window": "60s"
+            },
+            "cors": {
+              "origins": [
+                "*"
+              ]
+            }
+          }
+        }
+      },
+      "cli": [
+        {
+          "args": "explain {f:line.json} --json",
+          "expect": {
+            "exit": 0,
+            "json": {
+              "mode": "reverse",
+              "upstream": "http://127.0.0.1",
+              "modules.0.module": "cors",
+              "modules.0.does": "*",
+              "modules.1.module": "rateLimit",
+              "modules.2.module": "meter"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-init-openapi",
+      "spec": "init from an OpenAPI writes a commented line that routes its operations, meters them, and passes check.",
+      "cli": [
+        {
+          "args": "init --from ${OPENAPI_PATH} --out {f:out.yaml} --json",
+          "expect": {
+            "exit": 0,
+            "json": {
+              "written": "out.yaml",
+              "next.0": "*"
+            },
+            "files": {
+              "out.yaml": {
+                "contains": [
+                  "#",
+                  "upstream: ${UPSTREAM}",
+                  "routes:",
+                  "openapi:",
+                  "meter:",
+                  "x-api-key"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "args": "check {f:out.yaml} --json",
+          "expect": {
+            "exit": 0,
+            "json": {
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-init-apis-json",
+      "spec": "init from an APIs.json uses the first API's baseURL and OpenAPI.",
+      "cli": [
+        {
+          "args": "init --from ${APIS_JSON_FILE} --out {f:out.yaml}",
+          "expect": {
+            "exit": 0,
+            "files": {
+              "out.yaml": {
+                "contains": [
+                  "upstream: ${UPSTREAM}",
+                  "routes:",
+                  "meter:"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "args": "check {f:out.yaml} --json",
+          "expect": {
+            "exit": 0,
+            "json": {
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-init-url",
+      "spec": "init from any other URL writes a plain metered reverse line.",
+      "cli": [
+        {
+          "args": "init --from https://api.example.com --out {f:out.yaml}",
+          "expect": {
+            "exit": 0,
+            "files": {
+              "out.yaml": {
+                "contains": [
+                  "upstream: https://api.example.com",
+                  "meter:"
+                ],
+                "absent": [
+                  "routes:"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "args": "check {f:out.yaml} --json",
+          "expect": {
+            "exit": 0,
+            "json": {
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-init-forward",
+      "spec": "init --mode forward writes a metered forward line.",
+      "cli": [
+        {
+          "args": "init --mode forward --out {f:out.yaml}",
+          "expect": {
+            "exit": 0,
+            "files": {
+              "out.yaml": {
+                "contains": [
+                  "mode: forward",
+                  "meter:"
+                ],
+                "absent": [
+                  "upstream:"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "args": "check {f:out.yaml} --json",
+          "expect": {
+            "exit": 0,
+            "json": {
+              "valid": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cli-init-no-overwrite",
+      "spec": "init never overwrites a file without --force.",
+      "files": {
+        "out.yaml": "# keep me\n"
+      },
+      "cli": [
+        {
+          "args": "init --from https://api.example.com --out {f:out.yaml}",
+          "expect": {
+            "exit": "nonzero",
+            "files": {
+              "out.yaml": {
+                "contains": [
+                  "keep me"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "args": "init --from https://api.example.com --out {f:out.yaml} --force",
+          "expect": {
+            "exit": 0,
+            "files": {
+              "out.yaml": {
+                "absent": [
+                  "keep me"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

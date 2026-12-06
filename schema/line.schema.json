@@ -80,6 +80,9 @@
         },
         "routes": {
           "$ref": "#/$defs/routes"
+        },
+        "meter": {
+          "$ref": "#/$defs/meter"
         }
       }
     }
@@ -348,6 +351,59 @@
               "stripPrefix": {
                 "type": "boolean",
                 "default": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "meter": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The economics of the traffic: calls, bytes, AI tokens and cost, by operation and consumer. See MODULES.md.",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "default": "USD"
+        },
+        "expose": {
+          "type": "string",
+          "pattern": "^/",
+          "description": "Path answering GET with usage JSON, to loopback clients only."
+        },
+        "prices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "operation": {
+                "type": "string"
+              },
+              "host": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string"
+              },
+              "call": {
+                "type": "number",
+                "minimum": 0
+              },
+              "megabyte": {
+                "type": "number",
+                "minimum": 0
+              },
+              "inputTokens": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Per million input tokens."
+              },
+              "outputTokens": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Per million output tokens."
               }
             }
           }

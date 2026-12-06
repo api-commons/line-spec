@@ -8,7 +8,7 @@ What each module does, precisely enough to test. The configuration of each is de
 - **Errors are Problem Details.** Every response a module generates itself is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json` with `type`, `title`, `status` and `detail`.
 - **A refused request never reaches the upstream.**
 - **Credentials pass through.** Modules that check a credential do not remove or rewrite it.
-- **Order.** Modules apply in this order, outermost first: `telemetry`, `cors`, `auth`, `rateLimit`, `routes`, `timeouts`, then the core proxy. Telemetry therefore records refused requests too, CORS preflights are answered before authentication (browsers send preflights without credentials), and a `consumer` rate-limit key sees the identity `auth` established.
+- **Order.** Modules apply in this order, outermost first: `telemetry`, `cors`, `auth`, `rateLimit`, `routes`, `meter`, `timeouts`, then the core proxy. Telemetry therefore records refused requests too, CORS preflights are answered before authentication (browsers send preflights without credentials), a `consumer` rate-limit key sees the identity `auth` established, and `meter` counts only what reaches the upstream, by the operation `routes` matched.
 
 ## timeouts
 
@@ -73,3 +73,35 @@ Sends OpenTelemetry signals over OTLP/HTTP with JSON encoding to `otlp` (`/v1/tr
 - **metrics**: the `http.server.request.duration` histogram, in seconds.
 
 The resource carries `service.name` (the line's `name`, or `line`). Telemetry never delays or fails a request: if the collector is down, signals are dropped.
+
+## meter
+
+The economics of the traffic crossing the line: what it costs, and what it earns. In `reverse` mode the line meters value **produced** (an API you offer); in `forward` mode, value **consumed** (the APIs and AI models your application calls). A line with `meter` can tell you, for any web, mobile or AI application, who called what, how much, and at what price.
+
+For every request that reaches the upstream, the meter records, by **operation** and **consumer**:
+
+- **calls**, and **errors** (responses `400` and above).
+- **bytesIn** (request body) and **bytesOut** (response body).
+- **inputTokens** and **outputTokens**, read from AI responses: the `usage` object of a JSON body, as OpenAI (`prompt_tokens`, `completion_tokens`) or Anthropic (`input_tokens`, `output_tokens`) shape it, or the last `usage` in a `text/event-stream`. Bodies are read as they pass; the client receives exactly what the upstream sent, as it was sent.
+- **cost**, in `currency` (default `USD`), from the first rule in `prices` that matches. A rule matches on any of `operation`, `host` and `method` it names (none named: every request) and prices it at `call` per call, `megabyte` per MB of bytesIn plus bytesOut (10^6 bytes), `inputTokens` and `outputTokens` per million tokens. **Errors cost nothing**: they are counted, never priced. Cost is rounded to 6 decimal places.
+
+**Seeing inside consumption.** A forward line carries HTTPS calls as `CONNECT` tunnels it cannot read, so it meters them per host (`CONNECT api.openai.com:443`), as calls and bytes, without tokens. For the full economics of a provider your application consumes — tokens and cost per operation — put a reverse line in front of that provider and point your SDK's base URL at it (for example `OPENAI_BASE_URL=http://127.0.0.1:8080/v1` with `upstream: https://api.openai.com`).
+
+The **operation** is the `operationId` of the OpenAPI operation `routes` matched; without one, `<METHOD> /<first path segment>` in reverse mode, and `<METHOD> <host>` in forward mode, so consumption is broken down by the provider called. The **consumer** is the identity `auth` established, or `anonymous`.
+
+**expose** names a path at which the line answers `GET` with the usage so far, as JSON, to clients on the loopback interface only; from anywhere else that path is proxied like any other. The usage request itself is not metered.
+
+```json
+{
+  "line": "orders-edge",
+  "direction": "produced",
+  "currency": "USD",
+  "since": "2026-12-06T18:00:00Z",
+  "totals": { "calls": 3, "errors": 0, "bytesIn": 0, "bytesOut": 512, "inputTokens": 0, "outputTokens": 0, "cost": 0.75 },
+  "operations": [
+    { "operation": "getOrder", "consumer": "acme", "calls": 3, "errors": 0, "bytesIn": 0, "bytesOut": 512, "inputTokens": 0, "outputTokens": 0, "cost": 0.75 }
+  ]
+}
+```
+
+`operations` is sorted by cost, then calls, highest first. Usage is kept in memory and starts again when the line restarts (or a boundary refresh rebuilds it); exporting it over OTLP, and pricing from a provider's published plans, are next.
