@@ -8,9 +8,9 @@ The conformance cases are in [conformance/cases/cli.json](conformance/cases/cli.
 
 Runs a line (also `line run <config>`).
 
-## line init --from &lt;source&gt; [--out &lt;file&gt;] [--mode reverse|forward] [--force] [--json]
+## line init --from &lt;source&gt; [--out &lt;file&gt;] [--mode reverse|forward] [--direction produced|consumed] [--force] [--json]
 
-Writes a configuration that starts as it is, with a comment on every setting saying what it does, so whoever reads it learns as they go. `--out` defaults to `line.yaml`; an existing file is never overwritten without `--force`.
+Writes a configuration that starts as it is, with a comment on every setting saying what it does, so whoever reads it learns as they go. `--direction consumed` marks a reverse line in front of a provider your application calls, so its meter counts spend, not revenue. `--out` defaults to `line.yaml`; an existing file is never overwritten without `--force`.
 
 `--from` is a URL or a file:
 
@@ -19,7 +19,7 @@ Writes a configuration that starts as it is, with a comment on every setting say
 | An **OpenAPI** document (has `openapi:`) | `upstream` from `servers[0].url`; `routes.openapi` pointing at the document, so only its operations pass; `meter`, so the line reports the API's economics from the first call; and, as comments, the `auth` its `securitySchemes` call for. |
 | An **APIs.json** index (has `apis:`) | The same, from the first API's `baseURL` and its `OpenAPI` property. |
 | Any other URL | A plain reverse line in front of it, with `meter`. |
-| `--mode forward` | A forward line, with `meter` breaking consumption down by the provider called. HTTPS calls are tunnels the line cannot read; for token-level economics of one provider, `init --from` that provider's URL and point your SDK's base URL at the line. |
+| `--mode forward` | A forward line, with `meter` breaking consumption down by the provider called. HTTPS calls are tunnels the line cannot read; for token-level economics of one provider, `init --from` that provider's URL with `--direction consumed` and point your SDK's base URL at the line. |
 
 With `--json` it answers `{"written": "<file>", "modules": [...], "next": ["<what to do next>", ...]}`.
 

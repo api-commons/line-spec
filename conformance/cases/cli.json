@@ -634,6 +634,34 @@
           }
         }
       ]
+    },
+    {
+      "id": "cli-init-consumed",
+      "spec": "init --direction consumed writes a metered line that counts spend.",
+      "cli": [
+        {
+          "args": "init --from https://api.example.com --direction consumed --out {f:out.yaml}",
+          "expect": {
+            "exit": 0,
+            "files": {
+              "out.yaml": {
+                "contains": [
+                  "direction: consumed"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "args": "check {f:out.yaml} --json",
+          "expect": {
+            "exit": 0,
+            "json": {
+              "valid": true
+            }
+          }
+        }
+      ]
     }
   ]
 }

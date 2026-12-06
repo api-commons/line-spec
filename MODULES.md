@@ -72,11 +72,11 @@ Sends OpenTelemetry signals over OTLP/HTTP with JSON encoding to `otlp` (`/v1/tr
 - **logs**: one record per request with the same attributes, in the span's trace.
 - **metrics**: the `http.server.request.duration` histogram, in seconds.
 
-The resource carries `service.name` (the line's `name`, or `line`), `service.instance.id` (random, fixed for the life of the process, so two lines with one name stay apart), and what the line is: `line.mode`, `line.upstream` (reverse mode), and `line.modules`, the declared modules in order, comma-separated. That is what a hub needs to draw the map. Telemetry never delays or fails a request: if the collector is down, signals are dropped.
+The resource carries `service.name` (the line's `name`, or `line`), `service.instance.id` (random, fixed for the life of the process, so two lines with one name stay apart), and what the line is: `line.mode`, `line.upstream` (reverse mode), and `line.modules`, the modules in force (declared, or applied by a boundary) in order, comma-separated. That is what a hub needs to draw the map. Telemetry never delays or fails a request: if the collector is down, signals are dropped.
 
 ## meter
 
-The economics of the traffic crossing the line: what it costs, and what it earns. In `reverse` mode the line meters value **produced** (an API you offer); in `forward` mode, value **consumed** (the APIs and AI models your application calls). A line with `meter` can tell you, for any web, mobile or AI application, who called what, how much, and at what price.
+The economics of the traffic crossing the line: what it costs, and what it earns. In `reverse` mode the line meters value **produced** (an API you offer); in `forward` mode, value **consumed** (the APIs and AI models your application calls). A reverse line in front of a provider your application calls — an AI model API, say — is consumption too: set `direction: consumed`. A line with `meter` can tell you, for any web, mobile or AI application, who called what, how much, and at what price.
 
 For every request that reaches the upstream, the meter records, by **operation** and **consumer**:
 

@@ -1093,6 +1093,44 @@
       "expect": {
         "exitNonZero": true
       }
+    },
+    {
+      "id": "meter-direction",
+      "spec": "A reverse line in front of a provider an application calls meters consumption.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "direction": "consumed"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/ai/openai/1/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "direction": "consumed"
+            }
+          }
+        }
+      ]
     }
   ]
 }

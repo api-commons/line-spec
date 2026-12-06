@@ -1052,7 +1052,8 @@
             "contains": [
               "line.boundary.version",
               "v-test-7",
-              "/orders"
+              "/orders",
+              "\"telemetry\""
             ]
           }
         ]

@@ -427,6 +427,13 @@
         },
         "budget": {
           "$ref": "#/$defs/budget"
+        },
+        "direction": {
+          "enum": [
+            "produced",
+            "consumed"
+          ],
+          "description": "Default: produced in reverse mode, consumed in forward mode."
         }
       }
     },
