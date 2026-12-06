@@ -6,8 +6,8 @@ This repository is the **specification**: the configuration schema, the boundary
 
 | Implementation | Package | Status |
 |---|---|---|
-| `line-go` | `github.com/api-commons/line-go` | planned |
-| `line-js` | `@api-commons/line` | planned |
+| `line-go` | `github.com/api-commons/line-go` | core + all six modules (54/54) |
+| `line-js` | `@api-commons/line` | core + all six modules (54/54) |
 | `line-python` | `apicommons-line` | planned |
 | `line-java` | `org.apicommons:line` | planned |
 
@@ -47,7 +47,7 @@ modules:
   telemetry: { otlp: https://otel.example.com }
 ```
 
-The modules defined in 0.1 are `timeouts`, `auth` (API key, JWT), `rateLimit`, `cors`, `telemetry` and `routes` (prefix rules, or routes derived from an OpenAPI and Overlay). All are **draft**: their schemas exist so configurations can be written and checked, and each becomes stable when its conformance cases pass in every implementation.
+The modules defined in 0.1 are `timeouts`, `auth` (API key, JWT), `rateLimit`, `cors`, `telemetry` and `routes` (prefix rules, or routes derived from an OpenAPI and Overlay). Exactly what each module does is in [MODULES.md](MODULES.md). All are **draft** until they pass in all four implementations; today they pass in Go and JavaScript (`routes.overlay` excepted, which every implementation refuses for now).
 
 **A line never ignores a setting.** An invalid configuration, an unknown key, or a module the implementation does not provide is a refusal to start, never a silent default. That rule is itself a conformance case.
 
@@ -60,7 +60,8 @@ Where a standard exists, Line points at it: OpenAPI and OpenAPI Overlays for rou
 - [schema/line.schema.json](schema/line.schema.json) — a line's configuration (JSON Schema 2020-12)
 - [schema/boundary.schema.json](schema/boundary.schema.json) — a boundary's policy bundle
 - [examples/](examples/) — valid configurations; [tests/invalid/](tests/invalid/) — ones the schema must reject
-- [conformance/](conformance/) — the language-neutral suite every implementation runs
+- [MODULES.md](MODULES.md) — what each module does, precisely enough to test
+- [conformance/](conformance/) — the language-neutral suite every implementation runs: 10 core cases, 44 module cases
 
 ## Checking it
 
@@ -75,7 +76,7 @@ The runner starts your line as a process with a generated configuration, sends i
 
 ## Status
 
-Phase 0 of the plan: the specification and conformance suite. Next, `line-go` and `line-js` implement the core; `line-python` and `line-java` follow once the suite is stable.
+`line-go` and `line-js` pass all 54 cases. Next: `line-python` and `line-java`, then boundaries (central policy) and federation.
 
 ## Part of API Commons
 

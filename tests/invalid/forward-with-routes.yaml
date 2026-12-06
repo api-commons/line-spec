@@ -1,0 +1,5 @@
+line: "0.1"
+mode: forward
+listen: ":3128"
+modules:
+  routes: { rules: [ { prefix: /b, upstream: https://b.example.com } ] }

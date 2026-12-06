@@ -1,0 +1,1443 @@
+{
+  "suite": "modules",
+  "description": "The six draft modules of Line 0.1, as MODULES.md specifies them.",
+  "cases": [
+    {
+      "id": "timeouts-upstream-exceeded",
+      "spec": "An upstream slower than timeouts.upstream gets 504 as Problem Details, without waiting for it.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "timeouts": {
+            "upstream": "300ms"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/slow/3000"
+      },
+      "expect": {
+        "status": 504,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "maxMs": 2000
+      }
+    },
+    {
+      "id": "timeouts-upstream-within",
+      "spec": "An upstream inside timeouts.upstream is unaffected.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "timeouts": {
+            "upstream": "2s"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/slow/100"
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "cors-preflight-allowed",
+      "spec": "A preflight from an allowed origin is answered 204 by the line and never forwarded.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "cors": {
+            "origins": [
+              "https://app.example"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/orders",
+        "headers": {
+          "origin": "https://app.example",
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "content-type"
+        }
+      },
+      "expect": {
+        "status": 204,
+        "upstreamNotCalled": true,
+        "headers": {
+          "access-control-allow-origin": "https://app.example",
+          "access-control-allow-headers": "content-type",
+          "vary": "Origin"
+        },
+        "headerMatches": {
+          "access-control-allow-methods": "POST"
+        }
+      }
+    },
+    {
+      "id": "cors-preflight-denied",
+      "spec": "A preflight from an origin not allowed is refused 403 and never forwarded.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "cors": {
+            "origins": [
+              "https://app.example"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/orders",
+        "headers": {
+          "origin": "https://evil.example",
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "content-type"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "upstreamNotCalled": true,
+        "headers": {
+          "content-type": "application/problem+json"
+        }
+      }
+    },
+    {
+      "id": "cors-actual-allowed",
+      "spec": "An actual request from an allowed origin is forwarded and the response carries Access-Control-Allow-Origin.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "cors": {
+            "origins": [
+              "https://app.example"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "origin": "https://app.example"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "headers": {
+          "access-control-allow-origin": "https://app.example"
+        },
+        "upstream": {
+          "path": "/orders"
+        }
+      }
+    },
+    {
+      "id": "cors-actual-denied",
+      "spec": "An actual request from an origin not allowed is forwarded with no CORS headers added.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "cors": {
+            "origins": [
+              "https://app.example"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "origin": "https://evil.example"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "absentHeaders": [
+          "access-control-allow-origin"
+        ],
+        "upstream": {
+          "path": "/orders"
+        }
+      }
+    },
+    {
+      "id": "cors-credentials-wildcard",
+      "spec": "With origins * and credentials, the line echoes the origin instead of *.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "cors": {
+            "origins": [
+              "*"
+            ],
+            "credentials": true
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "headers": {
+          "origin": "https://any.example"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "headers": {
+          "access-control-allow-origin": "https://any.example",
+          "access-control-allow-credentials": "true"
+        }
+      }
+    },
+    {
+      "id": "cors-max-age",
+      "spec": "maxAge is sent in seconds on preflight responses.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "cors": {
+            "origins": [
+              "https://app.example"
+            ],
+            "maxAge": "10m"
+          }
+        }
+      },
+      "request": {
+        "method": "OPTIONS",
+        "path": "/orders",
+        "headers": {
+          "origin": "https://app.example",
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "content-type"
+        }
+      },
+      "expect": {
+        "status": 204,
+        "headers": {
+          "access-control-max-age": "600"
+        }
+      }
+    },
+    {
+      "id": "apikey-valid",
+      "spec": "A listed key passes, and the credential reaches the upstream unchanged.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "headers": {
+            "x-api-key": "k_live_acme"
+          }
+        }
+      }
+    },
+    {
+      "id": "apikey-valid-sha256",
+      "spec": "A key listed only as its SHA-256 passes.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_globex"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "apikey-missing",
+      "spec": "No key: 401 as Problem Details, not forwarded.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders"
+      },
+      "expect": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "apikey-wrong",
+      "spec": "An unlisted key: 401, not forwarded.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_nobody"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "apikey-query",
+      "spec": "A key in the named query parameter passes.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "query",
+              "name": "api_key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders?api_key=k_live_acme"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "path": "/orders?api_key=k_live_acme"
+        }
+      }
+    },
+    {
+      "id": "apikey-keys-unreadable",
+      "spec": "A key source that cannot be read is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "file:///nonexistent/line-keys.json"
+            }
+          }
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "jwt-es256",
+      "spec": "A valid ES256 token from the issuer passes; the Authorization header reaches the upstream.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders"
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "orders"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "headerMatches": {
+            "authorization": "^Bearer "
+          }
+        }
+      }
+    },
+    {
+      "id": "jwt-rs256",
+      "spec": "A valid RS256 token passes.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders"
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "orders"
+          },
+          "alg": "RS256"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "jwt-missing",
+      "spec": "No token: 401 with WWW-Authenticate: Bearer.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders"
+      },
+      "expect": {
+        "status": 401,
+        "headers": {
+          "www-authenticate": "Bearer",
+          "content-type": "application/problem+json"
+        },
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "jwt-wrong-signer",
+      "spec": "A token signed by a key the issuer does not publish: 401.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders"
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "orders"
+          },
+          "signer": "stranger"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "jwt-expired",
+      "spec": "A token past exp (beyond 60s leeway): 401.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders"
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "orders",
+            "exp": "-300"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "jwt-wrong-audience",
+      "spec": "A token for another audience: 401.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders"
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "billing"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "jwt-wrong-issuer",
+      "spec": "A token whose iss is not the configured issuer: 401.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders"
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "orders",
+            "iss": "https://other.example"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "jwt-scope-missing",
+      "spec": "A valid token without a required scope: 403 insufficient_scope.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders",
+              "scopes": [
+                "orders:read"
+              ]
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "orders",
+            "scope": "orders:write"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "headerMatches": {
+          "www-authenticate": "insufficient_scope"
+        },
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "jwt-scope-string",
+      "spec": "Required scopes are read from a space-separated scope claim.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders",
+              "scopes": [
+                "orders:read"
+              ]
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "orders",
+            "scope": "orders:write orders:read"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "jwt-scope-scp",
+      "spec": "Required scopes are read from an scp array.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders",
+              "scopes": [
+                "orders:read"
+              ]
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "orders",
+            "scp": [
+              "orders:read"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "auth-any-method",
+      "spec": "With several methods, any one accepting the request is enough.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}"
+            },
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "ratelimit-window",
+      "spec": "Requests carry RateLimit-Policy and RateLimit; over the limit is 429 with Retry-After, not forwarded.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "rateLimit": {
+            "limit": 2,
+            "window": "60s"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/a"
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "^\"default\";q=2;w=60$",
+              "ratelimit": "^\"default\";r=1;t=\\d+$"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/b"
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit": "^\"default\";r=0;t=\\d+$"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/c"
+          },
+          "expect": {
+            "status": 429,
+            "headers": {
+              "content-type": "application/problem+json"
+            },
+            "headerMatches": {
+              "retry-after": "^\\d+$"
+            },
+            "upstreamNotCalled": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ratelimit-consumer",
+      "spec": "key: consumer counts each authenticated consumer separately.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          },
+          "rateLimit": {
+            "limit": 1,
+            "window": "60s",
+            "key": "consumer"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 429
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/",
+            "headers": {
+              "x-api-key": "k_live_globex"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "ratelimit-window-resets",
+      "spec": "A new window starts with a full allowance.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "rateLimit": {
+            "limit": 1,
+            "window": "1s"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 429
+          }
+        },
+        {
+          "waitMs": 1200
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "routes-prefix",
+      "spec": "A request under a rule's prefix goes to that rule's upstream, path unchanged.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "rules": [
+              {
+                "prefix": "/b",
+                "upstream": "${UPSTREAM2}"
+              }
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/b/items?x=1"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "server": "b",
+          "path": "/b/items?x=1"
+        }
+      }
+    },
+    {
+      "id": "routes-strip-prefix",
+      "spec": "stripPrefix removes the prefix before forwarding.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "rules": [
+              {
+                "prefix": "/b",
+                "upstream": "${UPSTREAM2}",
+                "stripPrefix": true
+              }
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/b/items"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "server": "b",
+          "path": "/items"
+        }
+      }
+    },
+    {
+      "id": "routes-longest-prefix",
+      "spec": "The longest matching prefix wins.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "rules": [
+              {
+                "prefix": "/b",
+                "upstream": "${UPSTREAM2}"
+              },
+              {
+                "prefix": "/b/deep",
+                "upstream": "${UPSTREAM}"
+              }
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/b/deep/1"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "server": "a"
+        }
+      }
+    },
+    {
+      "id": "routes-default",
+      "spec": "A request matching no rule goes to the line's own upstream.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "rules": [
+              {
+                "prefix": "/b",
+                "upstream": "${UPSTREAM2}"
+              }
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/other"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "server": "a",
+          "path": "/other"
+        }
+      }
+    },
+    {
+      "id": "routes-openapi-match",
+      "spec": "A request matching an OpenAPI operation, including a path template, passes.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_FILE}"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders/42"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "path": "/orders/42"
+        }
+      }
+    },
+    {
+      "id": "routes-openapi-unknown-path",
+      "spec": "A path not in the OpenAPI: 404, not forwarded.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_FILE}"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/customers"
+      },
+      "expect": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "routes-openapi-wrong-method",
+      "spec": "A path in the OpenAPI with a method it does not define: 405, not forwarded.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_FILE}"
+          }
+        }
+      },
+      "request": {
+        "method": "DELETE",
+        "path": "/orders/42"
+      },
+      "expect": {
+        "status": 405,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "routes-openapi-unreadable",
+      "spec": "An OpenAPI that cannot be read is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "file:///nonexistent/openapi.json"
+          }
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "routes-overlay-refused",
+      "spec": "overlay is not provided by any implementation yet, so declaring it is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_FILE}",
+            "overlay": "${OPENAPI_FILE}"
+          }
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "routes-forward-refused",
+      "spec": "routes is reverse-mode only; declaring it in forward mode is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "forward",
+        "modules": {
+          "routes": {
+            "rules": [
+              {
+                "prefix": "/b",
+                "upstream": "${UPSTREAM2}"
+              }
+            ]
+          }
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "telemetry-traces",
+      "spec": "Each request is a SERVER span exported to /v1/traces, in the same trace as the traceparent the upstream receives.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "name": "orders-edge",
+        "modules": {
+          "telemetry": {
+            "otlp": "${OTLP}"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "headerMatches": {
+            "traceparent": "^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$"
+          }
+        },
+        "otlp": [
+          {
+            "path": "/v1/traces",
+            "contains": [
+              "http.request.method",
+              "url.path",
+              "http.response.status_code",
+              "orders-edge"
+            ],
+            "sameTraceAsUpstream": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "telemetry-continues-trace",
+      "spec": "An incoming traceparent is continued: same trace id, the line's own span id.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "name": "orders-edge",
+        "modules": {
+          "telemetry": {
+            "otlp": "${OTLP}"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "headerMatches": {
+            "traceparent": "^00-4bf92f3577b34da6a3ce929d0e0e4736-(?!00f067aa0ba902b7)[0-9a-f]{16}-01$"
+          }
+        }
+      }
+    },
+    {
+      "id": "telemetry-logs",
+      "spec": "Each request is a log record exported to /v1/logs.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "name": "orders-edge",
+        "modules": {
+          "telemetry": {
+            "otlp": "${OTLP}"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders"
+      },
+      "expect": {
+        "status": 200,
+        "otlp": [
+          {
+            "path": "/v1/logs",
+            "contains": [
+              "url.path",
+              "/orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "telemetry-metrics",
+      "spec": "Request durations are exported to /v1/metrics as http.server.request.duration.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "name": "orders-edge",
+        "modules": {
+          "telemetry": {
+            "otlp": "${OTLP}"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders"
+      },
+      "expect": {
+        "status": 200,
+        "otlp": [
+          {
+            "path": "/v1/metrics",
+            "contains": [
+              "http.server.request.duration"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "telemetry-records-refusals",
+      "spec": "Requests a module refuses are recorded too.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "telemetry": {
+            "otlp": "${OTLP}"
+          },
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders"
+      },
+      "expect": {
+        "status": 401,
+        "otlp": [
+          {
+            "path": "/v1/traces",
+            "contains": [
+              "http.response.status_code",
+              "401"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "telemetry-collector-down",
+      "spec": "Telemetry never delays or fails a request when the collector is unreachable.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "telemetry": {
+            "otlp": "${UNREACHABLE}"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/a"
+          },
+          "expect": {
+            "status": 200,
+            "maxMs": 1000
+          }
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/b"
+          },
+          "expect": {
+            "status": 200,
+            "maxMs": 1000
+          }
+        }
+      ]
+    }
+  ]
+}

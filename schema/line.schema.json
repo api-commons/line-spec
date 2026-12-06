@@ -4,7 +4,11 @@
   "title": "Line",
   "description": "The configuration of one line: a composable edge that is a proxy and nothing else until a module is declared. A line with no modules forwards traffic exactly and adds nothing but the RFC 7239 Forwarded header. Every capability beyond that is a module, and a module that is not declared is not loaded.",
   "type": "object",
-  "required": ["line", "mode", "listen"],
+  "required": [
+    "line",
+    "mode",
+    "listen"
+  ],
   "additionalProperties": false,
   "properties": {
     "line": {
@@ -17,7 +21,10 @@
     },
     "mode": {
       "type": "string",
-      "enum": ["reverse", "forward"],
+      "enum": [
+        "reverse",
+        "forward"
+      ],
       "description": "reverse: the line stands in front of one upstream and clients address the line. forward: clients address any origin through the line (absolute-form requests and CONNECT tunnels), and the line sends them on."
     },
     "listen": {
@@ -41,23 +48,75 @@
       "description": "The capabilities this line has, one block per module. Absent means not loaded. Only modules defined by this version of the specification are accepted; anything else is an error, not a silently ignored key.",
       "additionalProperties": false,
       "properties": {
-        "timeouts": { "$ref": "#/$defs/timeouts" },
-        "auth": { "$ref": "#/$defs/auth" },
-        "rateLimit": { "$ref": "#/$defs/rateLimit" },
-        "cors": { "$ref": "#/$defs/cors" },
-        "telemetry": { "$ref": "#/$defs/telemetry" },
-        "routes": { "$ref": "#/$defs/routes" }
+        "timeouts": {
+          "$ref": "#/$defs/timeouts"
+        },
+        "auth": {
+          "$ref": "#/$defs/auth"
+        },
+        "rateLimit": {
+          "$ref": "#/$defs/rateLimit"
+        },
+        "cors": {
+          "$ref": "#/$defs/cors"
+        },
+        "telemetry": {
+          "$ref": "#/$defs/telemetry"
+        },
+        "routes": {
+          "$ref": "#/$defs/routes"
+        }
       }
     }
   },
   "allOf": [
     {
-      "if": { "properties": { "mode": { "const": "reverse" } } },
-      "then": { "required": ["upstream"] }
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "reverse"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "upstream"
+        ]
+      }
     },
     {
-      "if": { "properties": { "mode": { "const": "forward" } } },
-      "then": { "not": { "required": ["upstream"] } }
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "forward"
+          }
+        }
+      },
+      "then": {
+        "allOf": [
+          {
+            "not": {
+              "required": [
+                "upstream"
+              ]
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "modules"
+              ],
+              "properties": {
+                "modules": {
+                  "required": [
+                    "routes"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
     }
   ],
   "$defs": {
@@ -71,9 +130,16 @@
       "description": "Status: draft. Bounds on how long the line waits.",
       "additionalProperties": false,
       "properties": {
-        "connect": { "$ref": "#/$defs/duration" },
-        "upstream": { "$ref": "#/$defs/duration", "description": "Total time allowed for the upstream to respond. Exceeding it returns 504 as Problem Details." },
-        "idle": { "$ref": "#/$defs/duration" }
+        "connect": {
+          "$ref": "#/$defs/duration"
+        },
+        "upstream": {
+          "$ref": "#/$defs/duration",
+          "description": "Total time allowed for the upstream to respond. Exceeding it returns 504 as Problem Details."
+        },
+        "idle": {
+          "$ref": "#/$defs/duration"
+        }
       }
     },
     "auth": {
@@ -84,22 +150,51 @@
       "properties": {
         "apiKey": {
           "type": "object",
-          "required": ["in", "name", "keys"],
+          "required": [
+            "in",
+            "name",
+            "keys"
+          ],
           "additionalProperties": false,
           "properties": {
-            "in": { "enum": ["header", "query"] },
-            "name": { "type": "string" },
-            "keys": { "type": "string", "format": "uri", "description": "Where valid keys come from: a file: URL or an HTTPS endpoint. Keys never appear in the configuration itself." }
+            "in": {
+              "enum": [
+                "header",
+                "query"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "string",
+              "format": "uri",
+              "description": "Where valid keys come from: a file: URL or an HTTPS endpoint. Keys never appear in the configuration itself."
+            }
           }
         },
         "jwt": {
           "type": "object",
-          "required": ["issuer"],
+          "required": [
+            "issuer"
+          ],
           "additionalProperties": false,
           "properties": {
-            "issuer": { "type": "string", "format": "uri", "description": "Signing keys are discovered from the issuer's OpenID Connect or RFC 8414 metadata." },
-            "audience": { "type": "string" },
-            "scopes": { "type": "array", "items": { "type": "string" }, "description": "Scopes every request must carry." }
+            "issuer": {
+              "type": "string",
+              "format": "uri",
+              "description": "Signing keys are discovered from the issuer's OpenID Connect or RFC 8414 metadata."
+            },
+            "audience": {
+              "type": "string"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Scopes every request must carry."
+            }
           }
         }
       }
@@ -107,36 +202,99 @@
     "rateLimit": {
       "type": "object",
       "description": "Status: draft. Requests allowed per window. Responses carry the IETF RateLimit and RateLimit-Policy headers; over the limit returns 429 as Problem Details with Retry-After.",
-      "required": ["limit", "window"],
+      "required": [
+        "limit",
+        "window"
+      ],
       "additionalProperties": false,
       "properties": {
-        "limit": { "type": "integer", "minimum": 1 },
-        "window": { "$ref": "#/$defs/duration" },
-        "key": { "enum": ["consumer", "ip", "global"], "default": "ip", "description": "What a limit is counted against. consumer requires the auth module." }
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "window": {
+          "$ref": "#/$defs/duration"
+        },
+        "key": {
+          "enum": [
+            "consumer",
+            "ip",
+            "global"
+          ],
+          "default": "ip",
+          "description": "What a limit is counted against. consumer requires the auth module."
+        }
       }
     },
     "cors": {
       "type": "object",
       "description": "Status: draft. Cross-origin access, answered at the line including preflight.",
-      "required": ["origins"],
+      "required": [
+        "origins"
+      ],
       "additionalProperties": false,
       "properties": {
-        "origins": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "methods": { "type": "array", "items": { "type": "string" } },
-        "headers": { "type": "array", "items": { "type": "string" } },
-        "credentials": { "type": "boolean", "default": false },
-        "maxAge": { "$ref": "#/$defs/duration" }
+        "origins": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "credentials": {
+          "type": "boolean",
+          "default": false
+        },
+        "maxAge": {
+          "$ref": "#/$defs/duration"
+        }
       }
     },
     "telemetry": {
       "type": "object",
       "description": "Status: draft. Logs, metrics and traces, sent as OpenTelemetry (OTLP). Turning on centralized observability is pointing this at a collector.",
-      "required": ["otlp"],
+      "required": [
+        "otlp"
+      ],
       "additionalProperties": false,
       "properties": {
-        "otlp": { "type": "string", "format": "uri" },
-        "signals": { "type": "array", "items": { "enum": ["logs", "metrics", "traces"] }, "default": ["logs", "metrics", "traces"] },
-        "sampleRate": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 }
+        "otlp": {
+          "type": "string",
+          "format": "uri"
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "logs",
+              "metrics",
+              "traces"
+            ]
+          },
+          "default": [
+            "logs",
+            "metrics",
+            "traces"
+          ]
+        },
+        "sampleRate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        }
       }
     },
     "routes": {
@@ -144,18 +302,38 @@
       "description": "Status: draft. Send some paths to other upstreams, or derive routes from an OpenAPI. Reverse mode only.",
       "additionalProperties": false,
       "properties": {
-        "openapi": { "type": "string", "format": "uri", "description": "An OpenAPI document (optionally with an Overlay applied) whose paths are the only ones the line accepts; anything else returns 404 as Problem Details." },
-        "overlay": { "type": "string", "format": "uri" },
+        "openapi": {
+          "type": "string",
+          "format": "uri",
+          "description": "An OpenAPI document (optionally with an Overlay applied) whose paths are the only ones the line accepts; anything else returns 404 as Problem Details."
+        },
+        "overlay": {
+          "type": "string",
+          "format": "uri"
+        },
         "rules": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["prefix", "upstream"],
+            "required": [
+              "prefix",
+              "upstream"
+            ],
             "additionalProperties": false,
             "properties": {
-              "prefix": { "type": "string", "pattern": "^/" },
-              "upstream": { "type": "string", "format": "uri", "pattern": "^https?://" },
-              "stripPrefix": { "type": "boolean", "default": false }
+              "prefix": {
+                "type": "string",
+                "pattern": "^/"
+              },
+              "upstream": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https?://"
+              },
+              "stripPrefix": {
+                "type": "boolean",
+                "default": false
+              }
             }
           }
         }

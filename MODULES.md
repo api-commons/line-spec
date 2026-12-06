@@ -1,0 +1,75 @@
+# Line 0.1 modules
+
+What each module does, precisely enough to test. The configuration of each is defined in [schema/line.schema.json](schema/line.schema.json); the conformance cases are in [conformance/cases/](conformance/cases/). Everything here is **draft** until every implementation passes its cases.
+
+## Rules for every module
+
+- **Declared or absent.** A module that is not declared does nothing and, where the language allows, is not loaded. A module that is declared but not provided by an implementation is a refusal to start.
+- **Errors are Problem Details.** Every response a module generates itself is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json` with `type`, `title`, `status` and `detail`.
+- **A refused request never reaches the upstream.**
+- **Credentials pass through.** Modules that check a credential do not remove or rewrite it.
+- **Order.** Modules apply in this order, outermost first: `telemetry`, `cors`, `auth`, `rateLimit`, `routes`, `timeouts`, then the core proxy. Telemetry therefore records refused requests too, CORS preflights are answered before authentication (browsers send preflights without credentials), and a `consumer` rate-limit key sees the identity `auth` established.
+
+## timeouts
+
+| Setting | Meaning |
+|---|---|
+| `connect` | Longest wait to open a connection to the upstream. Exceeded: `504`. |
+| `upstream` | Longest wait from sending the request to receiving the upstream's response headers. Exceeded: `504`. |
+| `idle` | How long the line keeps an idle client connection open. |
+
+## cors
+
+Applies when a request carries an `Origin` header.
+
+- **Preflight** (`OPTIONS` with `Access-Control-Request-Method`): answered by the line, never forwarded. Allowed origin: `204` with `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods` (the configured `methods`, default `GET, HEAD, POST, PUT, PATCH, DELETE`), `Access-Control-Allow-Headers` (the configured `headers`, or the requested headers if none are configured), `Access-Control-Max-Age` in seconds if `maxAge` is set, `Access-Control-Allow-Credentials: true` if `credentials` is true, and `Vary: Origin`. Origin not allowed: `403`.
+- **Actual request**: forwarded. If the origin is allowed, the response gets `Access-Control-Allow-Origin` (and `Access-Control-Allow-Credentials` when configured) and `Vary: Origin`. If not, no CORS headers are added; the browser enforces the refusal.
+- `origins: ["*"]` allows any origin. With `credentials: true` the line echoes the request's origin instead of `*`, as the Fetch standard requires.
+
+## auth
+
+One or more methods; a request passes if **any** method accepts it. No credential, or none that is valid: `401` with `WWW-Authenticate` (`Bearer` when `jwt` is configured). A valid JWT missing a required scope: `403` with `WWW-Authenticate: Bearer error="insufficient_scope"`.
+
+**apiKey** reads the key from the named header or query parameter and checks it against the `keys` source, a `file:` URL to a YAML or JSON document:
+
+```yaml
+keys:
+  - consumer: acme          # the identity a consumer rate limit counts against
+    key: k_live_abc123      # either the key itself...
+  - consumer: globex
+    sha256: 9f86d0818...    # ...or the lowercase hex SHA-256 of it
+```
+
+The file is read at startup. A key source that cannot be read is a refusal to start.
+
+**jwt** reads `Authorization: Bearer <token>`. Signing keys come from the issuer's metadata: `<issuer>/.well-known/openid-configuration`, falling back to `<issuer>/.well-known/oauth-authorization-server` ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)), then its `jwks_uri`. Required: a supported signature (`RS256` or `ES256`) by a key in that set, `iss` equal to `issuer`, `aud` containing `audience` when configured, `exp` in the future and `nbf` (if present) in the past, with 60 seconds of leeway. Scopes are read from `scope` (space-separated) or `scp` (array). The consumer identity is `sub`. The key set is fetched on first use and refetched when a token names an unknown `kid`, at most once a minute.
+
+## rateLimit
+
+A fixed window of `window` length, counted per key: the client IP (`ip`, the default), the identity from `auth` (`consumer`; a request with no identity is counted by IP), or one shared counter (`global`). Every response carries the IETF RateLimit headers ([draft-ietf-httpapi-ratelimit-headers](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/)):
+
+```
+RateLimit-Policy: "default";q=100;w=60
+RateLimit: "default";r=99;t=42
+```
+
+`q` is the limit, `w` the window in seconds, `r` the requests remaining, `t` the seconds until the window resets. Over the limit: `429` with `Retry-After` set to `t`.
+
+Counters are local to one line. Shared counters across lines are a boundary service, not part of this module.
+
+## routes (reverse mode only)
+
+- **rules**: the longest matching `prefix` sends the request to that rule's `upstream` instead of the line's. With `stripPrefix: true` the prefix is removed before forwarding. No rule matches: the line's own `upstream`.
+- **openapi**: only requests whose method and path match an operation in the OpenAPI document pass (path templates like `/orders/{id}` match one segment). Anything else: `404`, or `405` when the path exists but the method does not. Read at startup; unreadable is a refusal to start.
+- **overlay**: an OpenAPI Overlay applied to `openapi` before matching. Not yet provided by any implementation, so declaring it is a refusal to start.
+
+## telemetry
+
+Sends OpenTelemetry signals over OTLP/HTTP with JSON encoding to `otlp` (`/v1/traces`, `/v1/logs`, `/v1/metrics`), in batches at least every 5 seconds. For each request:
+
+- **Trace context.** The line continues an incoming W3C `traceparent`, or starts a trace, and sends the upstream a `traceparent` naming its own span.
+- **traces**: one `SERVER` span named `<METHOD>`, with `http.request.method`, `url.path`, `http.response.status_code` and `server.address`.
+- **logs**: one record per request with the same attributes, in the span's trace.
+- **metrics**: the `http.server.request.duration` histogram, in seconds.
+
+The resource carries `service.name` (the line's `name`, or `line`). Telemetry never delays or fails a request: if the collector is down, signals are dropped.

@@ -1,86 +1,155 @@
 #!/usr/bin/env node
 /**
  * run.mjs — the Line conformance runner. Language-neutral: it starts the line
- * under test as a process, talks to it over HTTP, and checks what an echo
- * upstream received. Node 18+ standard library only.
+ * under test as a process, talks to it over HTTP, and checks what the
+ * upstreams, the identity provider and the telemetry collector it provides
+ * saw. Node 18+ standard library only.
  *
- *   node conformance/run.mjs --cmd "<command with {config}>" [--suite core] [--only <case-id>]
+ *   node conformance/run.mjs --cmd "<command with {config}>" [--suite core|modules|all] [--only <case-id>]
  *
  * {config} is replaced with the path of a JSON config file (JSON is YAML, so a
- * line that reads YAML reads it too). Examples:
+ * line that reads YAML reads it too).
  *
- *   node conformance/run.mjs --cmd "node conformance/stub/line-stub.mjs {config}"
- *   node conformance/run.mjs --cmd "./line-go --config {config}"
+ * Placeholders in a case: ${UPSTREAM} and ${UPSTREAM2} (echo servers "a" and
+ * "b"; /slow/<ms> waits, /status/<code> answers with that code),
+ * ${UNREACHABLE}, ${ISSUER} (an OpenID provider with ES256 and RS256 keys),
+ * ${OTLP} (an OTLP/HTTP collector), ${KEYS_FILE} (consumers acme, key
+ * k_live_acme, and globex, stored as the SHA-256 of k_live_globex),
+ * ${OPENAPI_FILE} (GET+POST /orders, GET /orders/{id}), and in request
+ * headers ${JWT:<name>} for a token defined in the case's "tokens".
  */
 import http from "node:http";
 import net from "node:net";
+import crypto from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
 const cmd = arg("cmd");
-if (!cmd) { console.error('Usage: run.mjs --cmd "<command with {config}>" [--suite core] [--only id]'); process.exit(2); }
-const suite = JSON.parse(readFileSync(join(here, "cases", `${arg("suite", "core")}.json`), "utf8"));
+if (!cmd) { console.error('Usage: run.mjs --cmd "<command with {config}>" [--suite core|modules|all] [--only id]'); process.exit(2); }
+const suiteName = arg("suite", "all");
+const suites = readdirSync(join(here, "cases")).filter((f) => f.endsWith(".json")).sort()
+  .map((f) => JSON.parse(readFileSync(join(here, "cases", f), "utf8")))
+  .filter((s) => suiteName === "all" || s.suite === suiteName);
 const only = arg("only");
-
-/* ---------------------------------------------------------- echo upstream */
-
-let lastSeen = null;
-const upstream = http.createServer((req, res) => {
-  let body = "";
-  req.on("data", (c) => (body += c));
-  req.on("end", () => {
-    lastSeen = { method: req.method, path: req.url, headers: req.headers, body };
-    if (req.url.startsWith("/status/")) {
-      res.writeHead(Number(req.url.split("/")[2]), { "x-upstream": "echo", "content-type": "text/plain" });
-      return res.end("not here");
-    }
-    res.writeHead(200, { "x-upstream": "echo", "content-type": "application/json" });
-    res.end(JSON.stringify(lastSeen));
-  });
-});
-await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
-const UPSTREAM = `http://127.0.0.1:${upstream.address().port}`;
-
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const listen = (server) => new Promise((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${server.address().port}`)));
 const freePort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+
+/* -------------------------------------------------------------- upstreams */
+
+let seen = [];
+function echo(id) {
+  return http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", async () => {
+      const record = { server: id, method: req.method, path: req.url, headers: req.headers, body };
+      seen.push(record);
+      const m = req.url.match(/^\/(slow|status)\/(\d+)/);
+      if (m?.[1] === "slow") await sleep(Number(m[2]));
+      if (m?.[1] === "status") {
+        res.writeHead(Number(m[2]), { "x-upstream": "echo", "content-type": "text/plain" });
+        return res.end("not here");
+      }
+      if (res.destroyed) return;
+      res.writeHead(200, { "x-upstream": "echo", "content-type": "application/json" });
+      res.end(JSON.stringify(record));
+    });
+  });
+}
+const UPSTREAM = await listen(echo("a"));
+const UPSTREAM2 = await listen(echo("b"));
 const UNREACHABLE = `http://127.0.0.1:${await freePort()}`;
 
-/* ------------------------------------------------------------- the line */
+/* ------------------------------------------------------ identity provider */
+
+const keys = {
+  ES256: { kid: "es-1", ...crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }) },
+  RS256: { kid: "rs-1", ...crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }) },
+};
+const stranger = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+const issuerServer = http.createServer((req, res) => {
+  res.setHeader("content-type", "application/json");
+  if (req.url === "/.well-known/openid-configuration") return res.end(JSON.stringify({ issuer: ISSUER, jwks_uri: `${ISSUER}/jwks.json` }));
+  if (req.url === "/jwks.json") {
+    return res.end(JSON.stringify({ keys: Object.entries(keys).map(([alg, k]) => ({ ...k.publicKey.export({ format: "jwk" }), kid: k.kid, alg, use: "sig" })) }));
+  }
+  res.statusCode = 404; res.end("{}");
+});
+const ISSUER = await listen(issuerServer);
+
+const b64u = (b) => Buffer.from(b).toString("base64url");
+function mint(spec) {
+  const alg = spec.alg ?? "ES256";
+  const now = Math.floor(Date.now() / 1000);
+  const claims = { iss: ISSUER, sub: "user-1", iat: now, exp: now + 3600, ...spec.claims };
+  for (const k of ["exp", "nbf", "iat"]) if (typeof claims[k] === "string") claims[k] = now + Number(claims[k]);
+  const header = { alg, typ: "JWT", kid: spec.signer === "stranger" ? "es-1" : keys[alg].kid };
+  const input = `${b64u(JSON.stringify(header))}.${b64u(JSON.stringify(claims))}`;
+  const key = spec.signer === "stranger" ? stranger.privateKey : keys[alg].privateKey;
+  const sig = crypto.sign("sha256", Buffer.from(input), alg === "ES256" ? { key, dsaEncoding: "ieee-p1363" } : key);
+  return `${input}.${b64u(sig)}`;
+}
+
+/* -------------------------------------------------------------- collector */
+
+let collected = [];
+const collector = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => { collected.push({ path: req.url, contentType: req.headers["content-type"], body }); res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
+});
+const OTLP = await listen(collector);
+
+/* ------------------------------------------------------------------ files */
+
+const fixtures = mkdtempSync(join(tmpdir(), "line-fixtures-"));
+writeFileSync(join(fixtures, "keys.json"), JSON.stringify({ keys: [
+  { consumer: "acme", key: "k_live_acme" },
+  { consumer: "globex", sha256: crypto.createHash("sha256").update("k_live_globex").digest("hex") },
+] }, null, 2));
+writeFileSync(join(fixtures, "openapi.json"), JSON.stringify({
+  openapi: "3.1.0", info: { title: "Orders", version: "1" },
+  paths: { "/orders": { get: {}, post: {} }, "/orders/{id}": { get: {} } },
+}, null, 2));
+const KEYS_FILE = pathToFileURL(join(fixtures, "keys.json")).href;
+const OPENAPI_FILE = pathToFileURL(join(fixtures, "openapi.json")).href;
+const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE };
+
+/* --------------------------------------------------------------- the line */
 
 function startLine(config) {
-  const dir = mkdtempSync(join(tmpdir(), "line-conf-"));
-  const file = join(dir, "line.json");
+  const file = join(mkdtempSync(join(tmpdir(), "line-conf-")), "line.json");
   writeFileSync(file, JSON.stringify(config, null, 2));
   const child = spawn(cmd.replaceAll("{config}", file), { shell: true, stdio: ["ignore", "pipe", "pipe"] });
   let log = "";
   child.stdout.on("data", (d) => (log += d));
   child.stderr.on("data", (d) => (log += d));
-  const exited = new Promise((r) => child.on("exit", (code) => r(code)));
-  return { child, exited, log: () => log };
+  return { child, exited: new Promise((r) => child.on("exit", (code) => r(code))), log: () => log };
 }
 
-async function waitForPort(port, exited, ms = 5000) {
+async function waitForPort(port, exited, ms = 8000) {
   const deadline = Date.now() + ms;
   let gone = false;
   exited.then(() => (gone = true));
   while (Date.now() < deadline && !gone) {
     const ok = await new Promise((r) => { const s = net.connect(port, "127.0.0.1", () => { s.end(); r(true); }); s.on("error", () => r(false)); });
     if (ok) return true;
-    await new Promise((r) => setTimeout(r, 50));
+    await sleep(50);
   }
   return false;
 }
 
-/* ------------------------------------------------------------- requests */
+/* --------------------------------------------------------------- requests */
 
 function send(port, rq) {
   return new Promise((resolve, reject) => {
-    const opts = { host: "127.0.0.1", port, method: rq.method, path: rq.absolute ?? rq.path, headers: rq.headers ?? {} };
-    const req = http.request(opts, (res) => {
+    const req = http.request({ host: "127.0.0.1", port, method: rq.method, path: rq.absolute ?? rq.path, headers: rq.headers ?? {}, agent: false }, (res) => {
       let body = "";
       res.on("data", (c) => (body += c));
       res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body }));
@@ -110,67 +179,101 @@ function tunnel(port, rq) {
   });
 }
 
-/* ---------------------------------------------------------- assertions */
+/* ------------------------------------------------------------- assertions */
 
-function check(c, got) {
+async function check(e, got, ms, before) {
   const fails = [];
-  const e = c.expect;
+  const mine = seen.slice(before);
+  const last = mine[mine.length - 1];
   if (e.status !== undefined && got.status !== e.status) fails.push(`status ${got.status}, expected ${e.status}`);
-  for (const [k, v] of Object.entries(e.headers ?? {})) {
-    if (!String(got.headers[k] ?? "").startsWith(v)) fails.push(`response header ${k}: ${got.headers[k] ?? "(absent)"}, expected ${v}`);
-  }
+  for (const [k, v] of Object.entries(e.headers ?? {})) if (!String(got.headers[k] ?? "").startsWith(v)) fails.push(`response header ${k}: ${got.headers[k] ?? "(absent)"}, expected ${v}`);
+  for (const [k, re] of Object.entries(e.headerMatches ?? {})) if (!new RegExp(re).test(String(got.headers[k] ?? ""))) fails.push(`response header ${k}: ${got.headers[k] ?? "(absent)"}, expected to match /${re}/`);
+  for (const k of e.absentHeaders ?? []) if (k in got.headers) fails.push(`response carries ${k}: ${got.headers[k]}, which it must not`);
   if (e.bodyContains && !got.body.includes(e.bodyContains)) fails.push(`response body does not contain "${e.bodyContains}"`);
   if (e.json) {
     let j = null; try { j = JSON.parse(got.body); } catch {}
     for (const [k, v] of Object.entries(e.json)) if (j?.[k] !== v) fails.push(`response JSON ${k}: ${j?.[k]}, expected ${v}`);
   }
+  if (e.maxMs !== undefined && ms > e.maxMs) fails.push(`took ${ms} ms, expected at most ${e.maxMs}`);
+  if (e.upstreamNotCalled && mine.length) fails.push(`the upstream received ${mine[0].method} ${mine[0].path}, which the line must refuse`);
   const u = e.upstream;
   if (u) {
-    if (!lastSeen) return [...fails, "the upstream never received the request"];
-    for (const k of ["method", "path", "body"]) if (u[k] !== undefined && lastSeen[k] !== u[k]) fails.push(`upstream ${k}: ${JSON.stringify(lastSeen[k])}, expected ${JSON.stringify(u[k])}`);
-    for (const [k, v] of Object.entries(u.headers ?? {})) if (!String(lastSeen.headers[k] ?? "").startsWith(v)) fails.push(`upstream header ${k}: ${lastSeen.headers[k] ?? "(absent)"}, expected ${v}`);
-    for (const k of u.absentHeaders ?? []) if (k in lastSeen.headers) fails.push(`upstream received header ${k}, which must not be forwarded`);
-    for (const [k, parts] of Object.entries(u.headerContains ?? {})) for (const p of parts) if (!String(lastSeen.headers[k] ?? "").includes(p)) fails.push(`upstream header ${k}: ${lastSeen.headers[k] ?? "(absent)"}, expected it to contain ${p}`);
+    if (!last) return [...fails, "the upstream never received the request"];
+    for (const k of ["server", "method", "path", "body"]) if (u[k] !== undefined && last[k] !== u[k]) fails.push(`upstream ${k}: ${JSON.stringify(last[k])}, expected ${JSON.stringify(u[k])}`);
+    for (const [k, v] of Object.entries(u.headers ?? {})) if (!String(last.headers[k] ?? "").startsWith(v)) fails.push(`upstream header ${k}: ${last.headers[k] ?? "(absent)"}, expected ${v}`);
+    for (const k of u.absentHeaders ?? []) if (k in last.headers) fails.push(`upstream received header ${k}, which must not be forwarded`);
+    for (const [k, parts] of Object.entries(u.headerContains ?? {})) for (const p of parts) if (!String(last.headers[k] ?? "").includes(p)) fails.push(`upstream header ${k}: ${last.headers[k] ?? "(absent)"}, expected it to contain ${p}`);
+    for (const [k, re] of Object.entries(u.headerMatches ?? {})) if (!new RegExp(re).test(String(last.headers[k] ?? ""))) fails.push(`upstream header ${k}: ${last.headers[k] ?? "(absent)"}, expected to match /${re}/`);
+  }
+  for (const o of e.otlp ?? []) {
+    const traceId = o.sameTraceAsUpstream ? String(last?.headers?.traceparent ?? "").split("-")[1] : null;
+    const want = [...(o.contains ?? []), ...(traceId ? [traceId] : [])];
+    const deadline = Date.now() + (o.withinMs ?? 8000);
+    let hit = null;
+    while (!hit && Date.now() < deadline) {
+      hit = collected.find((c) => c.path === o.path && want.every((w) => c.body.includes(w)));
+      if (!hit) await sleep(100);
+    }
+    if (o.sameTraceAsUpstream && !traceId) fails.push("the upstream received no traceparent");
+    else if (!hit) fails.push(`collector received no ${o.path} export containing ${want.map((w) => JSON.stringify(w)).join(", ")} (got ${collected.filter((c) => c.path === o.path).length} ${o.path} exports)`);
+    else if (!String(hit.contentType).startsWith("application/json")) fails.push(`${o.path} export sent as ${hit.contentType}, expected application/json`);
   }
   return fails;
 }
 
-/* ------------------------------------------------------------------ run */
+/* -------------------------------------------------------------------- run */
 
-const fill = (o) => JSON.parse(JSON.stringify(o).replaceAll("${UPSTREAM}", UPSTREAM).replaceAll("${UNREACHABLE}", UNREACHABLE));
+function fill(node, tokens) {
+  let s = JSON.stringify(node);
+  for (const [k, v] of Object.entries(PLACES)) s = s.replaceAll("${" + k + "}", v);
+  s = s.replace(/\$\{JWT:([\w-]+)\}/g, (_, name) => mint(tokens[name]));
+  return JSON.parse(s);
+}
+
 let passed = 0, failed = 0;
-for (const raw of suite.cases.filter((c) => !only || c.id === only)) {
-  const c = fill(raw);
-  const port = await freePort();
-  c.config.listen = `127.0.0.1:${port}`;
-  lastSeen = null;
-  const line = startLine(c.config);
-  let fails = [];
-  try {
-    if (c.expect.exitNonZero) {
-      const code = await Promise.race([line.exited, new Promise((r) => setTimeout(() => r("still running"), 3000))]);
-      if (code === "still running" || code === 0) fails.push(`expected the line to refuse to start; it ${code === 0 ? "exited 0" : "kept running"}`);
-    } else if (!(await waitForPort(port, line.exited))) {
-      fails.push("the line never started listening");
-    } else {
-      const got = c.request.method === "CONNECT" ? await tunnel(port, c.request) : await send(port, c.request);
-      fails = check(c, got);
+for (const suite of suites) {
+  console.log(`\n# ${suite.suite}`);
+  for (const raw of suite.cases.filter((c) => !only || c.id === only)) {
+    const c = fill(raw, raw.tokens ?? {});
+    const steps = c.steps ?? [{ request: c.request, expect: c.expect }];
+    const port = await freePort();
+    c.config.listen = `127.0.0.1:${port}`;
+    seen = []; collected = [];
+    const line = startLine(c.config);
+    let fails = [];
+    try {
+      if (c.expect?.exitNonZero) {
+        const code = await Promise.race([line.exited, sleep(3000).then(() => "still running")]);
+        if (code === "still running" || code === 0) fails.push(`expected the line to refuse to start; it ${code === 0 ? "exited 0" : "kept running"}`);
+      } else if (!(await waitForPort(port, line.exited))) {
+        fails.push("the line never started listening");
+      } else {
+        for (const [i, step] of steps.entries()) {
+          if (step.waitMs) { await sleep(step.waitMs); continue; }
+          const before = seen.length;
+          const t0 = Date.now();
+          const got = step.request.method === "CONNECT" ? await tunnel(port, step.request) : await send(port, step.request);
+          const stepFails = await check(step.expect, got, Date.now() - t0, before);
+          fails.push(...stepFails.map((f) => (steps.length > 1 ? `step ${i + 1}: ${f}` : f)));
+          if (stepFails.length) break;
+        }
+      }
+    } catch (err) {
+      fails.push(`error: ${err.message}`);
+    } finally {
+      line.child.kill();
+      await Promise.race([line.exited, sleep(1000)]);
     }
-  } catch (err) {
-    fails.push(`error: ${err.message}`);
-  } finally {
-    line.child.kill();
-  }
-  if (fails.length) {
-    failed++;
-    console.log(`FAIL  ${raw.id} — ${raw.spec}`);
-    for (const f of fails) console.log(`        ${f}`);
-    if (line.log().trim()) console.log(`        line output: ${line.log().trim().split("\n").slice(-3).join(" | ")}`);
-  } else {
-    passed++;
-    console.log(`pass  ${raw.id}`);
+    if (fails.length) {
+      failed++;
+      console.log(`FAIL  ${raw.id} — ${raw.spec}`);
+      for (const f of fails) console.log(`        ${f}`);
+      if (line.log().trim()) console.log(`        line output: ${line.log().trim().split("\n").slice(-3).join(" | ")}`);
+    } else {
+      passed++;
+      console.log(`pass  ${raw.id}`);
+    }
   }
 }
-console.log(`\n${suite.suite}: ${passed} passed, ${failed} failed`);
-upstream.close();
+console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
