@@ -88,4 +88,4 @@ A building block from **[API Commons](https://apicommons.org)** — open specifi
 
 Everything in this repository — the specification, schemas, examples, conformance suite and runner — is licensed **[Apache-2.0](LICENSE)**, as are the four implementations. Anyone may implement Line, including in commercial products.
 
-"Line" and "API Commons Line" are trademarks of API Evangelist. The license covers the work, not the names: see [TRADEMARKS.md](TRADEMARKS.md) for how to refer to Line, and for claiming that an implementation is **Line Conformant**.
+"API Commons Line" and "Line Conformant" are trademarks of API Evangelist; the word "line" alone is not claimed. The license covers the work, not the names: see [TRADEMARKS.md](TRADEMARKS.md) for how to refer to Line, and for claiming that an implementation is **Line Conformant**.

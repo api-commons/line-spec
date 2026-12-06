@@ -1,6 +1,6 @@
 # Trademarks
 
-"Line", "API Commons Line" and "Line Conformant" are trademarks of API Evangelist, LLC, used for the Line specification and its implementations. Registration is pending.
+"API Commons Line" and "Line Conformant" are trademarks of API Evangelist, LLC, used for the Line specification and its implementations. Registration is pending. The word "line" on its own is not claimed: it is an ordinary word, and others use it.
 
 The Apache-2.0 license lets you use, change and ship the specification and the code. It does not grant use of these names, so that people can trust what they refer to.
 
@@ -12,7 +12,8 @@ The Apache-2.0 license lets you use, change and ship the specification and the c
 
 ## Please ask first
 
-- Using "Line" or "API Commons Line" as, or in, the name of a product, package, company or domain.
+- Using "API Commons Line" as, or in, the name of a product, package, company or domain.
+- Naming a product so that it could be mistaken for API Commons Line.
 - Using the logo, or anything that suggests endorsement by API Commons or API Evangelist.
 
 ## Line Conformant
