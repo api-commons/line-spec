@@ -82,6 +82,8 @@ All four implementations pass all 54 cases. Next: boundaries (central policy) an
 
 A building block from **[API Commons](https://apicommons.org)** — open specifications for the APIs you produce and consume.
 
-## License
+## License and trademark
 
-The specification, schemas and examples in this repository are licensed **[CC BY-NC-SA 4.0](LICENSE)**. The implementations are licensed Apache-2.0.
+Everything in this repository — the specification, schemas, examples, conformance suite and runner — is licensed **[Apache-2.0](LICENSE)**, as are the four implementations. Anyone may implement Line, including in commercial products.
+
+"Line" and "API Commons Line" are trademarks of API Evangelist. The license covers the work, not the names: see [TRADEMARKS.md](TRADEMARKS.md) for how to refer to Line, and for claiming that an implementation is **Line Conformant**.
