@@ -5,7 +5,7 @@
  * upstreams, the identity provider and the telemetry collector it provides
  * saw. Node 18+ standard library only.
  *
- *   node conformance/run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|cli|all] [--only <case-id>]
+ *   node conformance/run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|consumers|cli|all] [--only <case-id>]
  *
  * {config} is replaced with the path of a JSON config file (JSON is YAML, so a
  * line that reads YAML reads it too).
@@ -32,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
 const cmd = arg("cmd");
-if (!cmd) { console.error('Usage: run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|cli|all] [--only id]'); process.exit(2); }
+if (!cmd) { console.error('Usage: run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|consumers|cli|all] [--only id]'); process.exit(2); }
 const suiteName = arg("suite", "all");
 const suites = readdirSync(join(here, "cases")).filter((f) => f.endsWith(".json")).sort()
   .map((f) => JSON.parse(readFileSync(join(here, "cases", f), "utf8")))

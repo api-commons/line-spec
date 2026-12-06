@@ -187,7 +187,17 @@
             "keys": {
               "type": "string",
               "format": "uri",
-              "description": "Where valid keys come from: a file: URL or an HTTPS endpoint. Keys never appear in the configuration itself."
+              "description": "Where valid keys come from: a file: URL, or an http(s) URL serving the same document as JSON (re-fetched every refresh). Keys never appear in the configuration itself."
+            },
+            "key": {
+              "type": "string",
+              "format": "uri",
+              "description": "An ES256 JWK the keys document at an http(s) URL must be signed with (detached, <keys>.sig)."
+            },
+            "refresh": {
+              "type": "string",
+              "pattern": "^[0-9]+(ms|s|m|h)$",
+              "description": "How often an http(s) keys URL is re-fetched (default 60s)."
             }
           }
         },
@@ -404,6 +414,10 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "Per million output tokens."
+              },
+              "plan": {
+                "type": "string",
+                "description": "Matches calls from consumers on this plan (auth's keys)."
               }
             }
           }

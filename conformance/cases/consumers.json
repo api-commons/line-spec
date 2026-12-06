@@ -1,0 +1,526 @@
+{
+  "suite": "consumers",
+  "description": "Consumers from a signed list at a URL (MODULES.md#auth): verification, refresh, revocation, plans.",
+  "cases": [
+    {
+      "id": "consumers-url-valid",
+      "spec": "A key in a signed consumer list at a URL passes.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "sha256": "5d0dc3b9a7d0e6d4b8b1d6f7e6b0d3e4c1d0b7a2f2c3d4e5f60718293a4b5c6d"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "consumers-url-unknown-key",
+      "spec": "A key the consumer list does not hold is refused.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "sha256": "5d0dc3b9a7d0e6d4b8b1d6f7e6b0d3e4c1d0b7a2f2c3d4e5f60718293a4b5c6d"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_nobody"
+        }
+      },
+      "expect": {
+        "status": 401
+      }
+    },
+    {
+      "id": "consumers-signature-wrong-refuses",
+      "spec": "A consumer list signed by a key the line did not pin is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "sha256": "5d0dc3b9a7d0e6d4b8b1d6f7e6b0d3e4c1d0b7a2f2c3d4e5f60718293a4b5c6d"
+              }
+            ]
+          },
+          "sign": "wrong"
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "consumers-unsigned-refuses",
+      "spec": "With key pinned, an unsigned consumer list is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "sha256": "5d0dc3b9a7d0e6d4b8b1d6f7e6b0d3e4c1d0b7a2f2c3d4e5f60718293a4b5c6d"
+              }
+            ]
+          },
+          "sign": "none"
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "consumers-unsigned-without-key",
+      "spec": "Without key, the list is used unsigned.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "sha256": "5d0dc3b9a7d0e6d4b8b1d6f7e6b0d3e4c1d0b7a2f2c3d4e5f60718293a4b5c6d"
+              }
+            ]
+          },
+          "sign": "none"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "consumers-unreachable-refuses",
+      "spec": "A consumer list that cannot be fetched at startup is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${UNREACHABLE}/consumers.json"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "consumers-revoke-on-refresh",
+      "spec": "A key removed from the list stops working after the next refresh, without a restart.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}",
+              "refresh": "1s"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "sha256": "5d0dc3b9a7d0e6d4b8b1d6f7e6b0d3e4c1d0b7a2f2c3d4e5f60718293a4b5c6d"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "setBoundary": {
+            "name": "consumers",
+            "doc": {
+              "keys": [
+                {
+                  "consumer": "initech",
+                  "key": "k_live_initech"
+                }
+              ]
+            },
+            "sign": "good"
+          }
+        },
+        {
+          "waitMs": 2500
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 401
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_initech"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "consumers-refresh-bad-keeps-last",
+      "spec": "A refresh that fails keeps the last good list in force.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}",
+              "refresh": "1s"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "sha256": "5d0dc3b9a7d0e6d4b8b1d6f7e6b0d3e4c1d0b7a2f2c3d4e5f60718293a4b5c6d"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "setBoundary": {
+            "name": "consumers",
+            "raw": "{ not a list",
+            "sign": "good"
+          }
+        },
+        {
+          "waitMs": 2500
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_nobody"
+            }
+          },
+          "expect": {
+            "status": 401
+          }
+        }
+      ]
+    },
+    {
+      "id": "consumers-plan-metered",
+      "spec": "The meter reports a consumer's plan and prices by it.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          },
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "plan": "growth",
+                "call": 0.01
+              },
+              {
+                "call": 0.5
+              }
+            ]
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "sha256": "5d0dc3b9a7d0e6d4b8b1d6f7e6b0d3e4c1d0b7a2f2c3d4e5f60718293a4b5c6d"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "operations.0.consumer": "acme",
+              "operations.0.plan": "growth",
+              "operations.0.calls": 2,
+              "operations.0.cost": 0.02,
+              "totals.cost": 0.02
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
