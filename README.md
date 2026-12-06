@@ -6,10 +6,10 @@ This repository is the **specification**: the configuration schema, the boundary
 
 | Implementation | Package | Status |
 |---|---|---|
-| `line-go` | `github.com/api-commons/line-go` | core, seven modules, boundaries, CLI, MCP (116/116) |
-| `line-js` | `@api-commons/line` | core, seven modules, boundaries, CLI, MCP (116/116) |
-| `line-python` | `apicommons-line` | core, seven modules, boundaries, CLI, MCP (116/116) |
-| `line-java` | `org.apicommons:line` | core, seven modules, boundaries, CLI, MCP (116/116) |
+| `line-go` | `github.com/api-commons/line-go` | core, seven modules, boundaries, CLI, MCP (122/122) |
+| `line-js` | `@api-commons/line` | core, seven modules, boundaries, CLI, MCP (122/122) |
+| `line-python` | `apicommons-line` | core, seven modules, boundaries, CLI, MCP (122/122) |
+| `line-java` | `org.apicommons:line` | core, seven modules, boundaries, CLI, MCP (122/122) |
 
 ## The vocabulary
 
@@ -78,7 +78,7 @@ The runner starts your line as a process with a generated configuration, sends i
 
 ## Status
 
-All four implementations pass all 116 cases: boundaries and federation ([BOUNDARIES.md](BOUNDARIES.md)), the `meter` economics module ([MODULES.md](MODULES.md#meter)), and the `line` command and `line mcp` server an agent can drive ([CLI.md](CLI.md)), with [agent skills](https://github.com/api-commons/agent-skills). The meter prices AI calls from providers' published plans, enforces budgets, and exports its economics over OTLP to the [Line hub](https://github.com/api-commons/line-hub) (private).
+All four implementations pass all 122 cases: boundaries, federation and shared state ([BOUNDARIES.md](BOUNDARIES.md)), the `meter` economics module ([MODULES.md](MODULES.md#meter)), and the `line` command and `line mcp` server an agent can drive ([CLI.md](CLI.md)), with [agent skills](https://github.com/api-commons/agent-skills). The meter prices AI calls from providers' published plans, enforces budgets, and exports its economics over OTLP to the [Line hub](https://github.com/api-commons/line-hub) (private).
 
 ## Part of API Commons
 
