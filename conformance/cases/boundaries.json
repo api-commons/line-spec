@@ -1149,6 +1149,349 @@
       "expect": {
         "exitNonZero": true
       }
+    },
+    {
+      "id": "shared-ratelimit-reports",
+      "spec": "A line reports what it counted under a boundary with state, per aligned window.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {}
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "rateLimit": {
+                "limit": 100,
+                "window": "60s"
+              }
+            },
+            "state": {
+              "url": "${STATE}"
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "waitMs": 1800
+        },
+        {
+          "expectState": {
+            "id": "rateLimit/boundary/ip:127.0.0.1",
+            "delta": 2,
+            "boundary": "policy.example/root"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared-ratelimit-global",
+      "spec": "A shared rate limit counts what other lines counted, as the state service reports it.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {}
+      },
+      "state": {
+        "seed": {
+          "rateLimit/boundary/ip:127.0.0.1": 2
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "rateLimit": {
+                "limit": 3,
+                "window": "60s"
+              }
+            },
+            "state": {
+              "url": "${STATE}"
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "waitMs": 1800
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 429,
+            "upstreamNotCalled": true,
+            "headerMatches": {
+              "ratelimit": "\"boundary\";r=0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared-budget-global",
+      "spec": "A shared budget counts what other lines spent.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {
+          "meter": {
+            "prices": [
+              {
+                "call": 0.5
+              }
+            ]
+          }
+        }
+      },
+      "state": {
+        "seed": {
+          "budget/boundary/global": 0.75
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "budget": {
+                "limit": 1,
+                "window": "60s"
+              }
+            },
+            "state": {
+              "url": "${STATE}"
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "waitMs": 1800
+        },
+        {
+          "expectState": {
+            "id": "budget/boundary/global",
+            "delta": 0.5
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 429,
+            "bodyContains": "Budget Exhausted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared-state-down",
+      "spec": "With its state service down, a line starts and enforces what it counts itself.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {}
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "rateLimit": {
+                "limit": 1,
+                "window": "60s"
+              }
+            },
+            "state": {
+              "url": "${UNREACHABLE}/state"
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared-local-limit-stays-local",
+      "spec": "The line's own limit is never shared.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {
+          "rateLimit": {
+            "limit": 5,
+            "window": "60s"
+          }
+        }
+      },
+      "state": {
+        "seed": {
+          "rateLimit/default/ip:127.0.0.1": 100
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {},
+            "state": {
+              "url": "${STATE}"
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared-state-invalid",
+      "spec": "A state without a url is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {}
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "state": {
+              "endpoint": "x"
+            },
+            "floor": {}
+          },
+          "sign": "none"
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
     }
   ]
 }

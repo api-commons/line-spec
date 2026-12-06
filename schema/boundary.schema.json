@@ -75,6 +75,20 @@
           "$ref": "line.schema.json#/$defs/budget"
         }
       }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Shared-state service: this boundary's rateLimit and budget are counted across every line in it. See BOUNDARIES.md#shared-state."
+        }
+      }
     }
   }
 }

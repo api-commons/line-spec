@@ -121,6 +121,29 @@ const collector = http.createServer((req, res) => {
 });
 const OTLP = await listen(collector);
 
+/* ----------------------------------------------------------- shared state */
+
+// A reference state service (BOUNDARIES.md#shared-state): totals per counter
+// and window across every line, plus a seed standing in for other lines.
+let stateSeed = {}, stateTotals = {}, stateLog = [];
+const stateServer = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    if (req.method !== "POST" || req.url !== "/state/sync") { res.writeHead(404); return res.end(); }
+    let msg; try { msg = JSON.parse(body); } catch { res.writeHead(400); return res.end(); }
+    stateLog.push(msg);
+    const counters = (msg.counters ?? []).map((c) => {
+      const k = `${c.id}@${c.start}`;
+      stateTotals[k] = (stateTotals[k] ?? stateSeed[c.id] ?? 0) + Number(c.delta ?? 0);
+      return { id: c.id, start: c.start, total: stateTotals[k] };
+    });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ counters }));
+  });
+});
+const STATE = (await listen(stateServer)) + "/state";
+
 /* ------------------------------------------------------------- boundaries */
 
 // Boundaries a case defines are served at ${BOUNDARY:<name>}, with a detached
@@ -175,7 +198,7 @@ writeFileSync(join(fixtures, "plans.yml"), JSON.stringify({
 const PLANS_FILE = pathToFileURL(join(fixtures, "plans.yml")).href;
 const APIS_JSON_FILE = pathToFileURL(join(fixtures, "apis.json")).href;
 const OPENAPI_PATH = join(fixtures, "openapi.json");
-const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, OPENAPI_PATH, APIS_JSON_FILE, PLANS_FILE, BOUNDARY_KEY };
+const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, OPENAPI_PATH, APIS_JSON_FILE, PLANS_FILE, BOUNDARY_KEY, STATE };
 
 /* --------------------------------------------------------------- the line */
 
@@ -372,6 +395,7 @@ for (const suite of suites) {
     const port = await freePort();
     c.config.listen = `127.0.0.1:${port}`;
     seen = []; collected = [];
+    stateSeed = c.state?.seed ?? {}; stateTotals = {}; stateLog = [];
     servedBoundaries.clear();
     for (const [name, spec] of Object.entries(c.boundaries ?? {})) serveBoundary(name, spec);
     const line = startLine(c.config);
@@ -386,6 +410,23 @@ for (const suite of suites) {
         for (const [i, step] of steps.entries()) {
           if (step.waitMs) { await sleep(step.waitMs); continue; }
           if (step.setBoundary) { serveBoundary(step.setBoundary.name, step.setBoundary); continue; }
+          if (step.expectState) {
+            // {"id": ..., "total": n}: what the lines reported, summed, plus the seed
+            const e = step.expectState, msgs = stateLog.filter((m) => (m.counters ?? []).some((x) => x.id === e.id));
+            const sum = msgs.flatMap((m) => m.counters).filter((x) => x.id === e.id).reduce((a, x) => a + Number(x.delta), 0);
+            const f = [];
+            if (!msgs.length) f.push(`state service received no sync for ${e.id} (got ${stateLog.length} syncs: ${JSON.stringify(stateLog).slice(0, 200)})`);
+            else {
+              if (e.delta !== undefined && Math.abs(sum - e.delta) > 1e-6) f.push(`state deltas for ${e.id} sum to ${sum}, expected ${e.delta}`);
+              if (!msgs.every((m) => m.instance && m.boundary)) f.push("a sync without its boundary id or instance");
+              if (e.boundary && !msgs.every((m) => m.boundary.includes(e.boundary))) f.push(`sync names boundary ${msgs[0].boundary}, expected ${e.boundary}`);
+              const bad = msgs.flatMap((m) => m.counters).find((x) => x.id === e.id && (x.start % x.window !== 0));
+              if (bad) f.push(`window start ${bad.start} is not aligned to its ${bad.window} s window`);
+            }
+            fails.push(...f.map((x) => `step ${i + 1}: ${x}`));
+            if (f.length) break;
+            continue;
+          }
           const before = seen.length;
           const t0 = Date.now();
           const got = step.request.method === "CONNECT" ? await tunnel(port, step.request) : await send(port, step.request);

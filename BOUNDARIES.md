@@ -45,3 +45,41 @@ When `key` is set, the boundary must be signed, and the line verifies it before 
 ## Federation
 
 The effective floor is the combination of the boundary and all its ancestors, using the same rules: `require` is the union, timeouts the shortest, every `rateLimit` applies, `cors` the intersection, `telemetry` the union. A team can add rules under a company boundary, and nothing a team writes can remove one of the company's.
+
+## Shared state
+
+A boundary's limits are the boundary's, not each line's: a rate limit of 1,000 a minute should mean 1,000 across every line in it. A boundary that names **`state`** gets exactly that.
+
+```json
+{ "boundary": "0.1", "id": "...", "version": "v3",
+  "state": { "url": "https://hub.example.com/i/<token>/state" },
+  "floor": { "rateLimit": { "limit": 1000, "window": "60s" }, "budget": { "limit": 500, "window": "24h" } } }
+```
+
+With `state`, that boundary's `rateLimit` and `budget` are counted across every line enforcing it. The line's own limits (`default`) and those of boundaries without `state` stay local.
+
+**Windows** are aligned to the clock, so every line agrees which window a request falls in: a window of `w` seconds starts at `floor(unix time / w) * w`.
+
+**Counters** are named `<kind>/<name>/<key>`: `kind` is `rateLimit` or `budget`; `name` is the limit's name (`boundary`, `boundary-2`, …); `key` is `global`, `ip:<address>` or `consumer:<id>`.
+
+**Sync.** A line counts locally and, at least once a second while any shared counter has changed, sends what it added since its last sync:
+
+```
+POST <state.url>/sync
+Content-Type: application/json
+
+{ "boundary": "<the boundary's id>", "instance": "<the line's service.instance.id>",
+  "counters": [ { "id": "rateLimit/boundary/ip:203.0.113.9", "window": 60, "start": 1765000020, "delta": 3 } ] }
+```
+
+The service adds each `delta` to the counter's total for that window across every line, and answers with the totals, including this line's:
+
+```json
+{ "counters": [ { "id": "rateLimit/boundary/ip:203.0.113.9", "start": 1765000020, "total": 812 } ] }
+```
+
+A line enforces **the last total it was told plus what it has counted since**. Budgets sync spend the same way, with `delta` an amount in the line's currency.
+
+**Failure.** If the state service cannot be reached, the line keeps counting and enforcing locally on the last totals it knew, keeps retrying, and logs it. Shared state never stops a line, and never stops traffic on its own.
+
+**Consistency.** Shared limits are eventually consistent: across many lines, a limit can be exceeded by what the lines admit between two syncs (at most a second's traffic). That is the price of never putting a network call in front of a request.
