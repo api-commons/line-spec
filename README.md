@@ -6,10 +6,10 @@ This repository is the **specification**: the configuration schema, the boundary
 
 | Implementation | Package | Status |
 |---|---|---|
-| `line-go` | `github.com/api-commons/line-go` | core, seven modules, boundaries, CLI, MCP (131/131) |
-| `line-js` | `@api-commons/line` | core, seven modules, boundaries, CLI, MCP (131/131) |
-| `line-python` | `apicommons-line` | core, seven modules, boundaries, CLI, MCP (131/131) |
-| `line-java` | `org.apicommons:line` | core, seven modules, boundaries, CLI, MCP (131/131) |
+| `line-go` | `github.com/api-commons/line-go` | core, seven modules, boundaries, CLI, MCP (139/139) |
+| `line-js` | `@api-commons/line` | core, seven modules, boundaries, CLI, MCP (139/139) |
+| `line-python` | `apicommons-line` | core, seven modules, boundaries, CLI, MCP (139/139) |
+| `line-java` | `org.apicommons:line` | core, seven modules, boundaries, CLI, MCP (139/139) |
 
 ## The vocabulary
 

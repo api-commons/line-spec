@@ -46,6 +46,19 @@ A `file:` source is read at startup. A key source that cannot be read is a refus
 
 Each entry may name the consumer's **plan**: `{consumer: acme, sha256: ..., plan: growth}`. The plan travels with the consumer: the meter reports it and prices by it.
 
+**Plan limits.** A keys document may also set limits for its plans:
+
+```yaml
+plans:
+  growth:
+    rateLimit: {limit: 1000, window: 60s}   # requests per window, per consumer
+    budget: {limit: 50, window: 24h}        # spend per window, per consumer, at the meter's prices
+keys:
+  - {consumer: acme, sha256: ..., plan: growth}
+```
+
+A plan's `rateLimit` is named `plan` and counts each consumer on the plan separately. It applies alongside the line's own limit and its boundaries' (see [rateLimit](#ratelimit)), whether or not the line declares `rateLimit`, and appears in `RateLimit-Policy` and `RateLimit` only on requests from consumers on that plan. A plan's `budget` is named `plan` and is enforced by the meter exactly as a `meter.budget` with `key: consumer` is; a keys document that sets a budget is refused by a line without `meter` (at startup: a refusal to start; on refresh: the last good list stays in force). Settings other than these, a `limit` that is not positive or a `window` that is not a duration are refused the same way. When a refresh changes a plan's limits, its counts start again. Plan limits are counted by each line on its own; shared counting across a boundary is for boundary limits.
+
 **jwt** reads `Authorization: Bearer <token>`. Signing keys come from the issuer's metadata: `<issuer>/.well-known/openid-configuration`, falling back to `<issuer>/.well-known/oauth-authorization-server` ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)), then its `jwks_uri`. Required: a supported signature (`RS256` or `ES256`) by a key in that set, `iss` equal to `issuer`, `aud` containing `audience` when configured, `exp` in the future and `nbf` (if present) in the past, with 60 seconds of leeway. Scopes are read from `scope` (space-separated) or `scp` (array). The consumer identity is `sub`. The key set is fetched on first use and refetched when a token names an unknown `kid`, at most once a minute.
 
 ## rateLimit

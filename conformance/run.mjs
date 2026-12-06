@@ -267,6 +267,7 @@ async function check(e, got, ms, before) {
   if (e.status !== undefined && got.status !== e.status) fails.push(`status ${got.status}, expected ${e.status}`);
   for (const [k, v] of Object.entries(e.headers ?? {})) if (!String(got.headers[k] ?? "").startsWith(v)) fails.push(`response header ${k}: ${got.headers[k] ?? "(absent)"}, expected ${v}`);
   for (const [k, re] of Object.entries(e.headerMatches ?? {})) if (!new RegExp(re).test(String(got.headers[k] ?? ""))) fails.push(`response header ${k}: ${got.headers[k] ?? "(absent)"}, expected to match /${re}/`);
+  for (const k of e.headersAbsent ?? []) if (got.headers[k] !== undefined) fails.push(`response header ${k}: ${got.headers[k]}, expected absent`);
   for (const k of e.absentHeaders ?? []) if (k in got.headers) fails.push(`response carries ${k}: ${got.headers[k]}, which it must not`);
   if (e.bodyContains && !got.body.includes(e.bodyContains)) fails.push(`response body does not contain "${e.bodyContains}"`);
   if (e.json) {

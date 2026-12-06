@@ -1,6 +1,6 @@
 {
   "suite": "consumers",
-  "description": "Consumers from a signed list at a URL (MODULES.md#auth): verification, refresh, revocation, plans.",
+  "description": "Consumers from a signed list at a URL (MODULES.md#auth): verification, refresh, revocation, plans and plan limits.",
   "cases": [
     {
       "id": "consumers-url-valid",
@@ -517,6 +517,779 @@
               "operations.0.calls": 2,
               "operations.0.cost": 0.02,
               "totals.cost": 0.02
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan-ratelimit",
+      "spec": "A plan's rate limit applies to consumers on it, named plan, without a rateLimit module.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "growth": {
+                "rateLimit": {
+                  "limit": 2,
+                  "window": "60s"
+                }
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "initech",
+                "key": "k_live_initech",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "key": "k_live_globex"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "\"plan\";q=2;w=60",
+              "ratelimit": "\"plan\";r=1"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 429,
+            "upstreamNotCalled": true,
+            "headerMatches": {
+              "ratelimit": "\"plan\";r=0"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_globex"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_globex"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_globex"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "headersAbsent": [
+              "ratelimit-policy"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan-ratelimit-per-consumer",
+      "spec": "Each consumer on a plan has its own count.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "growth": {
+                "rateLimit": {
+                  "limit": 2,
+                  "window": "60s"
+                }
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "initech",
+                "key": "k_live_initech",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "key": "k_live_globex"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_initech"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_initech"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_initech"
+            }
+          },
+          "expect": {
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan-ratelimit-alongside-default",
+      "spec": "A plan's limit is listed and enforced alongside the line's own.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          },
+          "rateLimit": {
+            "limit": 100,
+            "window": "60s"
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "growth": {
+                "rateLimit": {
+                  "limit": 2,
+                  "window": "60s"
+                }
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "initech",
+                "key": "k_live_initech",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "key": "k_live_globex"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "\"default\";q=100;w=60, \"plan\";q=2;w=60"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan-budget",
+      "spec": "A plan's budget caps each consumer's spend at the meter's prices.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          },
+          "meter": {
+            "prices": [
+              {
+                "call": 1
+              }
+            ]
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "growth": {
+                "budget": {
+                  "limit": 2,
+                  "window": "60s"
+                }
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "initech",
+                "key": "k_live_initech",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "key": "k_live_globex"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 429,
+            "upstreamNotCalled": true,
+            "jsonPath": {
+              "title": "Budget Exhausted"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_initech"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_globex"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_globex"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_globex"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan-budget-without-meter-refuses",
+      "spec": "A list with a plan budget, on a line without meter, is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "growth": {
+                "budget": {
+                  "limit": 2,
+                  "window": "60s"
+                }
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "initech",
+                "key": "k_live_initech",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "key": "k_live_globex"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "plan-invalid-refuses",
+      "spec": "A plan limit that is not positive is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "growth": {
+                "rateLimit": {
+                  "limit": 0,
+                  "window": "60s"
+                }
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "initech",
+                "key": "k_live_initech",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "key": "k_live_globex"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "plan-unknown-setting-refuses",
+      "spec": "A plan setting the line does not understand is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "growth": {
+                "quota": {
+                  "limit": 5
+                }
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "initech",
+                "key": "k_live_initech",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "key": "k_live_globex"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "plan-limits-refresh",
+      "spec": "A refreshed list's plan limits apply without a restart.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}",
+              "refresh": "1s"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "growth": {
+                "rateLimit": {
+                  "limit": 1,
+                  "window": "60s"
+                }
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme",
+                "plan": "growth"
+              },
+              {
+                "consumer": "initech",
+                "key": "k_live_initech",
+                "plan": "growth"
+              },
+              {
+                "consumer": "globex",
+                "key": "k_live_globex"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 429
+          }
+        },
+        {
+          "setBoundary": {
+            "name": "consumers",
+            "sign": "good",
+            "doc": {
+              "plans": {
+                "growth": {
+                  "rateLimit": {
+                    "limit": 5,
+                    "window": "60s"
+                  }
+                }
+              },
+              "keys": [
+                {
+                  "consumer": "acme",
+                  "key": "k_live_acme",
+                  "plan": "growth"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "waitMs": 2500
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "\"plan\";q=5;w=60"
             }
           }
         }
