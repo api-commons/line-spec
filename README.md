@@ -6,10 +6,10 @@ This repository is the **specification**: the configuration schema, the boundary
 
 | Implementation | Package | Status |
 |---|---|---|
-| `line-go` | `github.com/api-commons/line-go` | core + all six modules (54/54) |
-| `line-js` | `@api-commons/line` | core + all six modules (54/54) |
-| `line-python` | `apicommons-line` | core + all six modules (54/54) |
-| `line-java` | `org.apicommons:line` | core + all six modules (54/54) |
+| `line-go` | `github.com/api-commons/line-go` | core, all six modules, boundaries (75/75) |
+| `line-js` | `@api-commons/line` | core, all six modules, boundaries (75/75) |
+| `line-python` | `apicommons-line` | core, all six modules, boundaries (75/75) |
+| `line-java` | `org.apicommons:line` | core, all six modules, boundaries (75/75) |
 
 ## The vocabulary
 
@@ -63,7 +63,7 @@ Where a standard exists, Line points at it: OpenAPI and OpenAPI Overlays for rou
 - [schema/boundary.schema.json](schema/boundary.schema.json) — a boundary's policy bundle
 - [examples/](examples/) — valid configurations; [tests/invalid/](tests/invalid/) — ones the schema must reject
 - [MODULES.md](MODULES.md) — what each module does, precisely enough to test
-- [conformance/](conformance/) — the language-neutral suite every implementation runs: 10 core cases, 44 module cases
+- [conformance/](conformance/) — the language-neutral suite every implementation runs: 10 core cases, 44 module cases, 21 boundary cases
 
 ## Checking it
 
@@ -78,7 +78,7 @@ The runner starts your line as a process with a generated configuration, sends i
 
 ## Status
 
-All four implementations pass all 54 cases. Next: boundaries (central policy) and federation.
+All four implementations pass all 75 cases, boundaries and federation included ([BOUNDARIES.md](BOUNDARIES.md)). Next: the hosted boundary hub, and `routes.overlay`.
 
 ## Part of API Commons
 
