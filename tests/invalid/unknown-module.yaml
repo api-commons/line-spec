@@ -1,0 +1,6 @@
+line: "0.1"
+mode: reverse
+listen: ":8080"
+upstream: https://api.example.com
+modules:
+  everythingElse: { enabled: true }

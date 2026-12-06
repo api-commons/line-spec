@@ -1,0 +1,14 @@
+# A line with exactly the capabilities it needs, and nothing else loaded.
+line: "0.1"
+name: orders-edge
+mode: reverse
+listen: ":8080"
+upstream: https://orders.internal.example.com/v2
+boundary: https://policy.example.com/boundaries/payments.json
+modules:
+  timeouts:  { connect: 2s, upstream: 30s }
+  auth:
+    jwt: { issuer: https://id.example.com, audience: orders, scopes: [orders:read] }
+  rateLimit: { limit: 100, window: 60s, key: consumer }
+  cors:      { origins: [https://app.example.com] }
+  telemetry: { otlp: https://otel.example.com }

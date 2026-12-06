@@ -1,0 +1,4 @@
+line: "0.1"
+mode: forward
+listen: ":3128"
+upstream: https://api.example.com

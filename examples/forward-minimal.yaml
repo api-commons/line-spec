@@ -1,0 +1,4 @@
+# The other baseline: a forward proxy. No upstream; clients name the origin.
+line: "0.1"
+mode: forward
+listen: "127.0.0.1:3128"

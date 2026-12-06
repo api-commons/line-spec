@@ -1,0 +1,16 @@
+{
+  "boundary": "0.1",
+  "id": "https://policy.example.com/boundaries/payments.json",
+  "version": "2026-12-05.1",
+  "owner": "Payments platform team",
+  "parents": ["https://policy.example.com/boundaries/company.json"],
+  "floor": {
+    "require": ["auth", "telemetry"],
+    "timeouts": { "upstream": "30s" },
+    "rateLimit": { "limit": 1000, "window": "60s", "key": "consumer" }
+  },
+  "services": {
+    "otlp": "https://otel.example.com",
+    "audit": "https://audit.example.com/events"
+  }
+}
