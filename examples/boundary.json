@@ -3,14 +3,27 @@
   "id": "https://policy.example.com/boundaries/payments.json",
   "version": "2026-12-05.1",
   "owner": "Payments platform team",
-  "parents": ["https://policy.example.com/boundaries/company.json"],
+  "parents": [
+    {
+      "url": "https://policy.example.com/boundaries/company.json",
+      "key": "https://policy.example.com/keys/company.jwk"
+    }
+  ],
   "floor": {
-    "require": ["auth", "telemetry"],
-    "timeouts": { "upstream": "30s" },
-    "rateLimit": { "limit": 1000, "window": "60s", "key": "consumer" }
+    "require": [
+      "auth"
+    ],
+    "timeouts": {
+      "upstream": "30s"
+    },
+    "rateLimit": {
+      "limit": 1000,
+      "window": "60s",
+      "key": "consumer"
+    },
+    "telemetry": {
+      "otlp": "https://otel.example.com"
+    }
   },
-  "services": {
-    "otlp": "https://otel.example.com",
-    "audit": "https://audit.example.com/events"
-  }
+  "refresh": "60s"
 }

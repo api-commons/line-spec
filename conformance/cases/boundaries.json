@@ -1,0 +1,1062 @@
+{
+  "suite": "boundaries",
+  "description": "Boundaries and federation, as BOUNDARIES.md specifies them.",
+  "cases": [
+    {
+      "id": "boundary-timeout-floor",
+      "spec": "A boundary's shorter upstream timeout applies over the line's longer one.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {
+          "timeouts": {
+            "upstream": "10s"
+          }
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "timeouts": {
+                "upstream": "300ms"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/slow/3000"
+      },
+      "expect": {
+        "status": 504,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "maxMs": 2000
+      }
+    },
+    {
+      "id": "boundary-line-stricter",
+      "spec": "A line stricter than its boundary stays stricter.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {
+          "timeouts": {
+            "upstream": "300ms"
+          }
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "timeouts": {
+                "upstream": "10s"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/slow/3000"
+      },
+      "expect": {
+        "status": 504,
+        "maxMs": 2000
+      }
+    },
+    {
+      "id": "boundary-ratelimit-alongside",
+      "spec": "A boundary's rate limit applies alongside the line's own; both are listed, and either can refuse.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {
+          "rateLimit": {
+            "limit": 5,
+            "window": "60s"
+          }
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "rateLimit": {
+                "limit": 2,
+                "window": "60s"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "\"default\";q=5;w=60.*\"boundary\";q=2;w=60",
+              "ratelimit": "\"default\";r=4;t=\\d+.*\"boundary\";r=1;t=\\d+"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 429,
+            "upstreamNotCalled": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-ratelimit-line-silent",
+      "spec": "A boundary's rate limit applies to a line that declares none.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "rateLimit": {
+                "limit": 1,
+                "window": "60s"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "^\"boundary\";q=1;w=60$"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-cors-intersection",
+      "spec": "Only origins both the line and its boundary allow are allowed.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {
+          "cors": {
+            "origins": [
+              "https://a.example",
+              "https://b.example"
+            ]
+          }
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "cors": {
+                "origins": [
+                  "https://a.example"
+                ]
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/",
+            "headers": {
+              "origin": "https://b.example",
+              "access-control-request-method": "GET"
+            }
+          },
+          "expect": {
+            "status": 403
+          }
+        },
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/",
+            "headers": {
+              "origin": "https://a.example",
+              "access-control-request-method": "GET"
+            }
+          },
+          "expect": {
+            "status": 204,
+            "headers": {
+              "access-control-allow-origin": "https://a.example"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-cors-line-silent",
+      "spec": "A boundary's cors applies to a line that declares none.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "cors": {
+                "origins": [
+                  "https://a.example"
+                ]
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/",
+            "headers": {
+              "origin": "https://a.example",
+              "access-control-request-method": "GET"
+            }
+          },
+          "expect": {
+            "status": 204
+          }
+        },
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/",
+            "headers": {
+              "origin": "https://evil.example",
+              "access-control-request-method": "GET"
+            }
+          },
+          "expect": {
+            "status": 403
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-require-missing",
+      "spec": "A module the boundary requires and the line does not declare is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "require": [
+                "auth"
+              ]
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "boundary-require-met",
+      "spec": "A required module the line declares is enforced as the line configured it.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "require": [
+                "auth"
+              ]
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 401
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-unreachable",
+      "spec": "A boundary that cannot be fetched at startup is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:missing}"
+        }
+      },
+      "boundaries": {},
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "boundary-invalid",
+      "spec": "A boundary that does not match the schema is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "cache": {
+                "ttl": "60s"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "boundary-signed",
+      "spec": "A boundary signed with the pinned key is accepted.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}",
+          "key": "${BOUNDARY_KEY}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "rateLimit": {
+                "limit": 1,
+                "window": "60s"
+              }
+            }
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-signed-wrong-key",
+      "spec": "A boundary signed with any other key is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}",
+          "key": "${BOUNDARY_KEY}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {}
+          },
+          "sign": "wrong"
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "boundary-signature-missing",
+      "spec": "A pinned key with no signature is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}",
+          "key": "${BOUNDARY_KEY}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {}
+          },
+          "sign": "none"
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "boundary-federated",
+      "spec": "A parent boundary's floor applies through its child, under the next name.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "parents": [
+              {
+                "url": "${BOUNDARY:company}"
+              }
+            ],
+            "floor": {
+              "rateLimit": {
+                "limit": 5,
+                "window": "60s"
+              }
+            }
+          },
+          "sign": "none"
+        },
+        "company": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/company",
+            "version": "v1",
+            "floor": {
+              "rateLimit": {
+                "limit": 1,
+                "window": "60s"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "\"boundary\";q=5;w=60.*\"boundary-2\";q=1;w=60"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-federated-signed-parent",
+      "spec": "A parent pinned to a key must be signed with it.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "parents": [
+              {
+                "url": "${BOUNDARY:company}",
+                "key": "${BOUNDARY_KEY}"
+              }
+            ],
+            "floor": {}
+          },
+          "sign": "none"
+        },
+        "company": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/company",
+            "version": "v1",
+            "floor": {}
+          },
+          "sign": "wrong"
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "boundary-federated-require",
+      "spec": "A requirement anywhere up the chain holds.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "parents": [
+              {
+                "url": "${BOUNDARY:company}"
+              }
+            ],
+            "floor": {}
+          },
+          "sign": "none"
+        },
+        "company": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/company",
+            "version": "v1",
+            "floor": {
+              "require": [
+                "auth"
+              ]
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "boundary-cycle",
+      "spec": "A parent chain that loops is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "parents": [
+              {
+                "url": "${BOUNDARY:company}"
+              }
+            ],
+            "floor": {}
+          },
+          "sign": "none"
+        },
+        "company": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/company",
+            "version": "v1",
+            "parents": [
+              {
+                "url": "${BOUNDARY:root}"
+              }
+            ],
+            "floor": {}
+          },
+          "sign": "none"
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "boundary-refresh-applies",
+      "spec": "A changed boundary is enforced after the next refresh, without a restart.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "refresh": "1s",
+            "floor": {
+              "rateLimit": {
+                "limit": 100,
+                "window": "60s"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "q=100"
+            }
+          }
+        },
+        {
+          "setBoundary": {
+            "name": "root",
+            "doc": {
+              "boundary": "0.1",
+              "id": "https://policy.example/root",
+              "version": "v2",
+              "refresh": "1s",
+              "floor": {
+                "rateLimit": {
+                  "limit": 1,
+                  "window": "60s"
+                }
+              }
+            },
+            "sign": "none"
+          }
+        },
+        {
+          "waitMs": 2500
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "q=1;"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-refresh-bad-keeps-last",
+      "spec": "A refresh that fails keeps the last good boundary in force, and the line running.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "refresh": "1s",
+            "floor": {
+              "cors": {
+                "origins": [
+                  "https://a.example"
+                ]
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/",
+            "headers": {
+              "origin": "https://evil.example",
+              "access-control-request-method": "GET"
+            }
+          },
+          "expect": {
+            "status": 403
+          }
+        },
+        {
+          "setBoundary": {
+            "name": "root",
+            "raw": "{ this is not a boundary"
+          }
+        },
+        {
+          "waitMs": 2500
+        },
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/",
+            "headers": {
+              "origin": "https://evil.example",
+              "access-control-request-method": "GET"
+            }
+          },
+          "expect": {
+            "status": 403
+          }
+        },
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/",
+            "headers": {
+              "origin": "https://a.example",
+              "access-control-request-method": "GET"
+            }
+          },
+          "expect": {
+            "status": 204
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-refresh-unmet-keeps-last",
+      "spec": "A refreshed boundary the line cannot satisfy is not applied; the last good one stays.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "refresh": "1s",
+            "floor": {
+              "cors": {
+                "origins": [
+                  "https://a.example"
+                ]
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "setBoundary": {
+            "name": "root",
+            "doc": {
+              "boundary": "0.1",
+              "id": "https://policy.example/root",
+              "version": "v2",
+              "refresh": "1s",
+              "floor": {
+                "require": [
+                  "auth"
+                ]
+              }
+            },
+            "sign": "none"
+          }
+        },
+        {
+          "waitMs": 2500
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "OPTIONS",
+            "path": "/",
+            "headers": {
+              "origin": "https://evil.example",
+              "access-control-request-method": "GET"
+            }
+          },
+          "expect": {
+            "status": 403
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-telemetry",
+      "spec": "A boundary's telemetry applies to a line that declares none, and reports the boundary it enforces.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v-test-7",
+            "floor": {
+              "telemetry": {
+                "otlp": "${OTLP}"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders"
+      },
+      "expect": {
+        "status": 200,
+        "otlp": [
+          {
+            "path": "/v1/traces",
+            "contains": [
+              "line.boundary.version",
+              "v-test-7",
+              "/orders"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

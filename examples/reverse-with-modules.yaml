@@ -4,7 +4,9 @@ name: orders-edge
 mode: reverse
 listen: ":8080"
 upstream: https://orders.internal.example.com/v2
-boundary: https://policy.example.com/boundaries/payments.json
+boundary:
+  url: https://policy.example.com/boundaries/payments.json
+  key: https://policy.example.com/keys/payments.jwk
 modules:
   timeouts:  { connect: 2s, upstream: 30s }
   auth:

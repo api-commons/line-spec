@@ -16,7 +16,9 @@
  * ${OTLP} (an OTLP/HTTP collector), ${KEYS_FILE} (consumers acme, key
  * k_live_acme, and globex, stored as the SHA-256 of k_live_globex),
  * ${OPENAPI_FILE} (GET+POST /orders, GET /orders/{id}), and in request
- * headers ${JWT:<name>} for a token defined in the case's "tokens".
+ * headers ${JWT:<name>} for a token defined in the case's "tokens". A case's
+ * "boundaries" are served at ${BOUNDARY:<name>} (see serveBoundary), signed
+ * with the key at ${BOUNDARY_KEY}; a step {"setBoundary": {...}} replaces one.
  */
 import http from "node:http";
 import net from "node:net";
@@ -106,6 +108,28 @@ const collector = http.createServer((req, res) => {
 });
 const OTLP = await listen(collector);
 
+/* ------------------------------------------------------------- boundaries */
+
+// Boundaries a case defines are served at ${BOUNDARY:<name>}, with a detached
+// ES256 signature at <url>.sig made by the runner's boundary key ("good") or
+// by a key nobody pinned ("wrong"), or no signature ("none", the default).
+const boundaryKey = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+const servedBoundaries = new Map();
+const boundaryServer = http.createServer((req, res) => {
+  const m = req.url.match(/^\/b\/([\w-]+)\.json(\.sig)?$/);
+  const b = m && servedBoundaries.get(m[1]);
+  if (!b || (m[2] && !b.sig)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "content-type": m[2] ? "text/plain" : "application/json" });
+  res.end(m[2] ? b.sig : b.bytes);
+});
+const BOUNDARY_SERVER = await listen(boundaryServer);
+function serveBoundary(name, spec) {
+  const bytes = Buffer.from(spec.raw ?? JSON.stringify(spec.doc, null, 2));
+  const signer = spec.sign === "good" ? boundaryKey.privateKey : spec.sign === "wrong" ? stranger.privateKey : null;
+  const sig = signer ? crypto.sign("sha256", bytes, { key: signer, dsaEncoding: "ieee-p1363" }).toString("base64url") : null;
+  servedBoundaries.set(name, { bytes, sig });
+}
+
 /* ------------------------------------------------------------------ files */
 
 const fixtures = mkdtempSync(join(tmpdir(), "line-fixtures-"));
@@ -119,7 +143,9 @@ writeFileSync(join(fixtures, "openapi.json"), JSON.stringify({
 }, null, 2));
 const KEYS_FILE = pathToFileURL(join(fixtures, "keys.json")).href;
 const OPENAPI_FILE = pathToFileURL(join(fixtures, "openapi.json")).href;
-const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE };
+writeFileSync(join(fixtures, "boundary-key.jwk"), JSON.stringify({ ...boundaryKey.publicKey.export({ format: "jwk" }), alg: "ES256", use: "sig" }));
+const BOUNDARY_KEY = pathToFileURL(join(fixtures, "boundary-key.jwk")).href;
+const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, BOUNDARY_KEY };
 
 /* --------------------------------------------------------------- the line */
 
@@ -226,6 +252,7 @@ async function check(e, got, ms, before) {
 function fill(node, tokens) {
   let s = JSON.stringify(node);
   for (const [k, v] of Object.entries(PLACES)) s = s.replaceAll("${" + k + "}", v);
+  s = s.replace(/\$\{BOUNDARY:([\w-]+)\}/g, (_, name) => `${BOUNDARY_SERVER}/b/${name}.json`);
   s = s.replace(/\$\{JWT:([\w-]+)\}/g, (_, name) => mint(tokens[name]));
   return JSON.parse(s);
 }
@@ -239,6 +266,8 @@ for (const suite of suites) {
     const port = await freePort();
     c.config.listen = `127.0.0.1:${port}`;
     seen = []; collected = [];
+    servedBoundaries.clear();
+    for (const [name, spec] of Object.entries(c.boundaries ?? {})) serveBoundary(name, spec);
     const line = startLine(c.config);
     let fails = [];
     try {
@@ -250,6 +279,7 @@ for (const suite of suites) {
       } else {
         for (const [i, step] of steps.entries()) {
           if (step.waitMs) { await sleep(step.waitMs); continue; }
+          if (step.setBoundary) { serveBoundary(step.setBoundary.name, step.setBoundary); continue; }
           const before = seen.length;
           const t0 = Date.now();
           const got = step.request.method === "CONNECT" ? await tunnel(port, step.request) : await send(port, step.request);

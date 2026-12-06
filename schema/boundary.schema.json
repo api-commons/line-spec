@@ -2,55 +2,74 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/api-commons/line-spec/main/schema/boundary.schema.json",
   "title": "Boundary",
-  "description": "Status: draft. A boundary is a policy floor shared by many lines. Lines fetch it (pull, never push), keep the last good copy if it cannot be fetched, and apply it underneath their own modules: a line may be stricter than its boundary, never looser. Boundaries federate by naming parent boundaries; the effective floor is the strictest combination of the chain.",
+  "description": "A policy floor shared by many lines. Lines pull it (never pushed), keep the last good copy when a refresh fails, and enforce it underneath their own configuration: a line may be stricter than its boundary, never looser. Boundaries federate by naming parents, each with the key it must be signed with; the effective floor is the strictest combination of the whole chain. See BOUNDARIES.md.",
   "type": "object",
-  "required": ["boundary", "id", "version", "floor"],
+  "required": [
+    "boundary",
+    "id",
+    "version",
+    "floor"
+  ],
   "additionalProperties": false,
   "properties": {
-    "boundary": { "const": "0.1" },
-    "id": { "type": "string", "format": "uri", "description": "Stable identifier; usually the URL the bundle is served from." },
-    "version": { "type": "string", "description": "Changes whenever the floor changes. Lines report the version they enforce." },
-    "owner": { "type": "string", "description": "The team or organization accountable for this boundary." },
+    "boundary": {
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "format": "uri",
+      "description": "Stable identifier; usually the URL the boundary is served from."
+    },
+    "version": {
+      "type": "string",
+      "description": "Changes whenever the floor changes. Lines report it in their telemetry."
+    },
+    "owner": {
+      "type": "string",
+      "description": "The team or organization accountable for this boundary."
+    },
+    "refresh": {
+      "$ref": "line.schema.json#/$defs/duration",
+      "description": "How often lines re-pull this boundary. Default 60s."
+    },
     "parents": {
       "type": "array",
       "description": "Boundaries this one federates under. Their floors apply too.",
-      "items": { "type": "string", "format": "uri" }
+      "items": {
+        "$ref": "line.schema.json#/properties/boundary"
+      }
     },
     "floor": {
       "type": "object",
-      "description": "Minimums every line in the boundary enforces. Each key is a module from line.schema.json; its block is the least strict acceptable setting.",
       "additionalProperties": false,
+      "description": "Minimums every line in the boundary enforces.",
       "properties": {
         "require": {
           "type": "array",
-          "description": "Modules every line must declare.",
-          "items": { "enum": ["timeouts", "auth", "rateLimit", "cors", "telemetry", "routes"] }
+          "description": "Modules every line must declare itself. A line without one refuses to start.",
+          "items": {
+            "enum": [
+              "timeouts",
+              "auth",
+              "rateLimit",
+              "cors",
+              "telemetry",
+              "routes"
+            ]
+          }
         },
-        "timeouts": { "$ref": "line.schema.json#/$defs/timeouts" },
-        "rateLimit": { "$ref": "line.schema.json#/$defs/rateLimit" },
-        "telemetry": { "$ref": "line.schema.json#/$defs/telemetry" },
-        "cors": { "$ref": "line.schema.json#/$defs/cors" }
-      }
-    },
-    "services": {
-      "type": "object",
-      "description": "Shared services the lines in this boundary use, so each line does not configure them itself.",
-      "additionalProperties": false,
-      "properties": {
-        "otlp": { "type": "string", "format": "uri", "description": "OpenTelemetry collector." },
-        "audit": { "type": "string", "format": "uri", "description": "CloudEvents sink for audit events." },
-        "keys": { "type": "string", "format": "uri", "description": "Shared source of API keys and consumers." }
-      }
-    },
-    "signature": {
-      "type": "object",
-      "description": "Detached signature over the bundle, so a line can verify it came from the boundary owner.",
-      "required": ["alg", "keyUrl", "value"],
-      "additionalProperties": false,
-      "properties": {
-        "alg": { "enum": ["EdDSA", "ES256"] },
-        "keyUrl": { "type": "string", "format": "uri" },
-        "value": { "type": "string" }
+        "timeouts": {
+          "$ref": "line.schema.json#/$defs/timeouts"
+        },
+        "rateLimit": {
+          "$ref": "line.schema.json#/$defs/rateLimit"
+        },
+        "cors": {
+          "$ref": "line.schema.json#/$defs/cors"
+        },
+        "telemetry": {
+          "$ref": "line.schema.json#/$defs/telemetry"
+        }
       }
     }
   }

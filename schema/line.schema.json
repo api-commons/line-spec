@@ -39,9 +39,24 @@
       "description": "Required in reverse mode, refused in forward mode. The origin every request is sent to. A path on the upstream is a prefix: upstream https://api.example.com/v2 and request /orders reach https://api.example.com/v2/orders."
     },
     "boundary": {
-      "type": "string",
-      "format": "uri",
-      "description": "URL of the boundary policy bundle this line belongs to. The line fetches it, verifies it, and applies it as a floor its own modules may tighten but never loosen. See boundary.schema.json."
+      "type": "object",
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false,
+      "description": "The boundary this line belongs to. The line pulls it at startup (refusing to start if it cannot), re-pulls it on the boundary's refresh schedule, and enforces its floor underneath its own modules: never looser than either. See BOUNDARIES.md.",
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "file: or http(s): URL of the boundary document."
+        },
+        "key": {
+          "type": "string",
+          "format": "uri",
+          "description": "URL of the ES256 public key (a JWK) the boundary must be signed with. When set, the line requires a valid detached signature at <url>.sig and refuses an unsigned or wrongly signed boundary. The key is pinned here, by the line, never taken from the boundary itself."
+        }
+      }
     },
     "modules": {
       "type": "object",
