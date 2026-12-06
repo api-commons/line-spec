@@ -1438,6 +1438,46 @@
           }
         }
       ]
+    },
+    {
+      "id": "telemetry-identity",
+      "spec": "Telemetry says which line it comes from and what that line is.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "telemetry": {
+            "otlp": "${OTLP}"
+          },
+          "cors": {
+            "origins": [
+              "*"
+            ]
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders"
+      },
+      "expect": {
+        "status": 200,
+        "otlp": [
+          {
+            "path": "/v1/traces",
+            "contains": [
+              "service.instance.id",
+              "line.mode",
+              "reverse",
+              "line.upstream",
+              "line.modules",
+              "telemetry,cors"
+            ]
+          }
+        ]
+      }
     }
   ]
 }
