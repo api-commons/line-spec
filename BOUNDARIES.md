@@ -37,6 +37,7 @@ When `key` is set, the boundary must be signed, and the line verifies it before 
 | `timeouts` | Each of `connect`, `upstream`, `idle`: the shorter wins. |
 | `rateLimit` | Enforced **alongside** the line's own limit, never instead of it. Each limit counts separately and every response lists all of them in `RateLimit-Policy` and `RateLimit`; exceeding any one is a `429`. The line's own limit is named `default`; a boundary's is `boundary`, its parent's `boundary-2`, and so on up the chain. |
 | `cors` | Only origins both allow: the intersection (`*` allows whatever the other side allows). `methods` and `headers` intersect when both are set; `credentials` only if both allow it; the shorter `maxAge`. If the line declares no `cors`, the floor's applies as it is. |
+| `budget` | A spend cap enforced **alongside** the line's own `meter.budget`, at the prices the line's `meter` sets: a boundary limits what a line may spend, never what it charges. A line under a budget must declare `meter`, or it refuses to start. |
 | `telemetry` | Signals go to every collector named, the line's and the boundary's. `signals` is the union; `sampleRate` the higher. If the line declares no `telemetry`, the floor's applies. Telemetry resources carry `line.boundary.id` and `line.boundary.version` of the boundary the line names. |
 
 `auth` and `routes` cannot be set by a floor, only required: what a line authenticates against and where it routes are the line owner's to decide.

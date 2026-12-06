@@ -57,13 +57,13 @@ function echo(id) {
         const [, shape, inT, outT] = ai, n = (x) => Number(x);
         if (shape === "stream") {
           res.writeHead(200, { "content-type": "text/event-stream" });
-          res.write(`data: {"choices":[{"delta":{"content":"hel"}}]}\n\n`);
+          res.write(`data: {"model":"gpt-test-1-2026-12-01","choices":[{"delta":{"content":"hel"}}]}\n\n`);
           res.write(`data: {"choices":[{"delta":{"content":"lo"}}],"usage":{"prompt_tokens":${n(inT)},"completion_tokens":${n(outT)}}}\n\n`);
           return res.end("data: [DONE]\n\n");
         }
         const usage = shape === "openai" ? { prompt_tokens: n(inT), completion_tokens: n(outT) } : { input_tokens: n(inT), output_tokens: n(outT) };
         res.writeHead(200, { "content-type": "application/json" });
-        return res.end(JSON.stringify({ id: "msg_1", content: "hello", usage }));
+        return res.end(JSON.stringify({ id: "msg_1", model: "gpt-test-1-2026-12-01", content: "hello", usage }));
       }
       const m = req.url.match(/^\/(slow|status)\/(\d+)/);
       if (m?.[1] === "slow") await sleep(Number(m[2]));
@@ -163,9 +163,19 @@ const KEYS_FILE = pathToFileURL(join(fixtures, "keys.json")).href;
 const OPENAPI_FILE = pathToFileURL(join(fixtures, "openapi.json")).href;
 writeFileSync(join(fixtures, "boundary-key.jwk"), JSON.stringify({ ...boundaryKey.publicKey.export({ format: "jwk" }), alg: "ES256", use: "sig" }));
 const BOUNDARY_KEY = pathToFileURL(join(fixtures, "boundary-key.jwk")).href;
+const entry = (name, metric, price, unit) => ({ label: name, name, type: "metered", metric, limit: -1, timeFrame: "usage", unit, price });
+writeFileSync(join(fixtures, "plans.yml"), JSON.stringify({
+  name: "Test Plans", specification: "API Commons Plans", specificationVersion: "0.1", provider: "Test", modified: "2026-12-01", currency: "USD",
+  plans: [
+    { id: "test-gpt-test", name: "GPT Test", type: "usage-based", entries: [entry("input", "tokens", "100.00", 1000000), entry("output", "tokens", "100.00", 1000000)] },
+    { id: "test-gpt-test-1", name: "GPT Test 1", type: "usage-based", entries: [entry("input", "tokens", "10.00", 1000000), entry("output", "tokens", "20.00", 1000000), entry("cached_input", "tokens", "1.00", 1000000)] },
+    { id: "test-flat", name: "Flat", type: "usage-based", entries: [entry("api_calls", "requests", "0.50", 1)] },
+  ],
+}, null, 2));
+const PLANS_FILE = pathToFileURL(join(fixtures, "plans.yml")).href;
 const APIS_JSON_FILE = pathToFileURL(join(fixtures, "apis.json")).href;
 const OPENAPI_PATH = join(fixtures, "openapi.json");
-const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, OPENAPI_PATH, APIS_JSON_FILE, BOUNDARY_KEY };
+const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, OPENAPI_PATH, APIS_JSON_FILE, PLANS_FILE, BOUNDARY_KEY };
 
 /* --------------------------------------------------------------- the line */
 

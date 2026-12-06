@@ -1057,6 +1057,97 @@
           }
         ]
       }
+    },
+    {
+      "id": "boundary-budget",
+      "spec": "A boundary's budget caps the line's spend at the line's own prices.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {
+          "meter": {
+            "prices": [
+              {
+                "call": 1
+              }
+            ]
+          }
+        }
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "budget": {
+                "limit": 1,
+                "window": "60s"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 429,
+            "upstreamNotCalled": true,
+            "bodyContains": "Budget Exhausted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary-budget-needs-meter",
+      "spec": "A line under a budget without meter refuses to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "boundary": {
+          "url": "${BOUNDARY:root}"
+        },
+        "modules": {}
+      },
+      "boundaries": {
+        "root": {
+          "doc": {
+            "boundary": "0.1",
+            "id": "https://policy.example/root",
+            "version": "v1",
+            "floor": {
+              "budget": {
+                "limit": 1,
+                "window": "60s"
+              }
+            }
+          },
+          "sign": "none"
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
     }
   ]
 }

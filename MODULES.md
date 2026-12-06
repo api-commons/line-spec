@@ -104,4 +104,12 @@ The **operation** is the `operationId` of the OpenAPI operation `routes` matched
 }
 ```
 
-`operations` is sorted by cost, then calls, highest first. Usage is kept in memory and starts again when the line restarts (or a boundary refresh rebuilds it); exporting it over OTLP, and pricing from a provider's published plans, are next.
+`operations` is sorted by cost, then calls, highest first. Usage is kept in memory and starts again when the line restarts (or a boundary refresh rebuilds it).
+
+**model.** When an AI response names its `model` (in its JSON body, or in any event of a stream), usage is broken down by model too: each entry in `operations` carries `"model"`, and operation, consumer and model together identify it.
+
+**plans.** Prices can come from a provider's published plans instead of being written by hand: `plans: {url: <API Commons Plans document>}`, such as the plans [APIs.io](https://apis.io) publishes for each provider, each price with the page and date it was read from. A call is priced from the plan named by `plans.plan`, or, without one, from the plan whose name matches the response's `model` (compared as lowercase words joined by `-`, the longest plan name that begins the model's wins, so `gpt-6.1-sol-2026-08-21` finds `GPT-6.1 Sol`). Within a plan, `metered` entries whose metric is `tokens` and whose name is `input` or `output` price tokens, and those whose metric is `requests` or `calls` price each call, at `price` per `unit`. A rule in `prices` that matches a call wins over the plans. The document is read at startup; unreadable is a refusal to start. The usage JSON then carries `"pricing": {"source": "<url>", "modified": "<its modified date>"}`, so every number says where its price came from.
+
+**budget.** `budget: {limit: <amount>, window: <duration>, key: global|consumer}` caps spend in `currency` per fixed window (`key` defaults to `global`). Once the spend in the current window has reached `limit`, requests are refused with `429` Problem Details (`"title": "Budget Exhausted"`) and `Retry-After` until the window ends, without reaching the upstream; the call that crosses the limit is the last one let through, since its cost is known only once it is answered.
+
+**telemetry.** When the line also declares `telemetry` with the `metrics` signal, the meter's totals are exported with its metrics as cumulative sums: `line.meter.calls`, `line.meter.errors`, `line.meter.bytes` (attribute `line.meter.flow`: `in` or `out`), `line.meter.tokens` (`line.meter.flow`: `input` or `output`) and `line.meter.cost`, each with the attributes `line.meter.operation`, `line.meter.consumer`, `line.meter.direction`, `line.meter.currency` and, when known, `line.meter.model`.

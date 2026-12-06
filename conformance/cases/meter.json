@@ -643,6 +643,456 @@
       "expect": {
         "exitNonZero": true
       }
+    },
+    {
+      "id": "meter-model",
+      "spec": "Usage is broken down by the model an AI response names.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/ai/openai/1/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/ai/stream/1/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "operations.0.model": "gpt-test-1-2026-12-01",
+              "operations.0.calls": 2,
+              "operations.0.operation": "GET /ai"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-plans-by-model",
+      "spec": "Calls are priced from the published plan whose name begins the response's model, and the usage says where the prices came from.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "plans": {
+              "url": "${PLANS_FILE}"
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/ai/openai/100000/50000"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "totals.cost": 2,
+              "pricing.source": "plans.yml",
+              "pricing.modified": "2026-12-01"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-plans-stream",
+      "spec": "Streamed AI responses are priced from plans too.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "plans": {
+              "url": "${PLANS_FILE}"
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/ai/stream/100000/100000"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "totals.cost": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-plans-fixed",
+      "spec": "A named plan prices every call, by its request entries.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "plans": {
+              "url": "${PLANS_FILE}",
+              "plan": "test-flat"
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "totals.cost": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-prices-over-plans",
+      "spec": "A matching price rule wins over the plans.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "operation": "GET /orders",
+                "call": 5
+              }
+            ],
+            "plans": {
+              "url": "${PLANS_FILE}"
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/ai/openai/100000/50000"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "totals.cost": 7
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-budget",
+      "spec": "Once a budget is spent, requests are refused until the window ends.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "call": 0.5
+              }
+            ],
+            "budget": {
+              "limit": 1,
+              "window": "60s"
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 429,
+            "upstreamNotCalled": true,
+            "headers": {
+              "content-type": "application/problem+json"
+            },
+            "headerMatches": {
+              "retry-after": "^\\d+$"
+            },
+            "bodyContains": "Budget Exhausted"
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "totals.calls": 2,
+              "totals.cost": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-budget-consumer",
+      "spec": "A consumer budget caps each consumer separately.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          },
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "call": 1
+              }
+            ],
+            "budget": {
+              "limit": 1,
+              "window": "60s",
+              "key": "consumer"
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 429
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1",
+            "headers": {
+              "x-api-key": "k_live_globex"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-otlp",
+      "spec": "With telemetry, the meter's totals are exported as metrics.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "call": 0.25
+              }
+            ]
+          },
+          "telemetry": {
+            "otlp": "${OTLP}"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders/1"
+          },
+          "expect": {
+            "status": 200,
+            "otlp": [
+              {
+                "path": "/v1/metrics",
+                "contains": [
+                  "line.meter.calls",
+                  "line.meter.cost",
+                  "GET /orders",
+                  "line.meter.operation"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "meter-plans-unreadable",
+      "spec": "Plans that cannot be read are a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "plans": {
+              "url": "${UNREACHABLE}/plans.yml"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
     }
   ]
 }

@@ -54,7 +54,8 @@
               "rateLimit",
               "cors",
               "telemetry",
-              "routes"
+              "routes",
+              "meter"
             ]
           }
         },
@@ -69,6 +70,9 @@
         },
         "telemetry": {
           "$ref": "line.schema.json#/$defs/telemetry"
+        },
+        "budget": {
+          "$ref": "line.schema.json#/$defs/budget"
         }
       }
     }
