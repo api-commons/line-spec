@@ -6,10 +6,10 @@ This repository is the **specification**: the configuration schema, the boundary
 
 | Implementation | Package | Status |
 |---|---|---|
-| `line-go` | `github.com/api-commons/line-go` | core, seven modules, boundaries, CLI (97/97) |
-| `line-js` | `@api-commons/line` | core, seven modules, boundaries, CLI (97/97) |
-| `line-python` | `apicommons-line` | core, seven modules, boundaries, CLI (97/97) |
-| `line-java` | `org.apicommons:line` | core, seven modules, boundaries, CLI (97/97) |
+| `line-go` | `github.com/api-commons/line-go` | core, seven modules, boundaries, CLI, MCP (102/102) |
+| `line-js` | `@api-commons/line` | core, seven modules, boundaries, CLI, MCP (102/102) |
+| `line-python` | `apicommons-line` | core, seven modules, boundaries, CLI, MCP (102/102) |
+| `line-java` | `org.apicommons:line` | core, seven modules, boundaries, CLI, MCP (102/102) |
 
 ## The vocabulary
 
@@ -63,7 +63,7 @@ Where a standard exists, Line points at it: OpenAPI and OpenAPI Overlays for rou
 - [schema/boundary.schema.json](schema/boundary.schema.json) — a boundary's policy bundle
 - [examples/](examples/) — valid configurations; [tests/invalid/](tests/invalid/) — ones the schema must reject
 - [MODULES.md](MODULES.md) — what each module does, precisely enough to test
-- [conformance/](conformance/) — the language-neutral suite every implementation runs: 10 core, 44 module, 21 boundary, 12 meter and 10 CLI cases
+- [conformance/](conformance/) — the language-neutral suite every implementation runs: 10 core, 44 module, 21 boundary, 12 meter and 15 CLI and MCP cases
 
 ## Checking it
 
@@ -78,7 +78,7 @@ The runner starts your line as a process with a generated configuration, sends i
 
 ## Status
 
-All four implementations pass all 97 cases: boundaries and federation ([BOUNDARIES.md](BOUNDARIES.md)), the `meter` economics module ([MODULES.md](MODULES.md#meter)), and the `line` command an agent can drive ([CLI.md](CLI.md)). Next: `line mcp` and agent skills, meter export over OTLP, prices from published plans, and budgets in boundaries.
+All four implementations pass all 102 cases: boundaries and federation ([BOUNDARIES.md](BOUNDARIES.md)), the `meter` economics module ([MODULES.md](MODULES.md#meter)), and the `line` command and `line mcp` server an agent can drive ([CLI.md](CLI.md)), with [agent skills](https://github.com/api-commons/agent-skills). Next: meter export over OTLP, prices from published plans, and budgets in boundaries.
 
 ## Part of API Commons
 
