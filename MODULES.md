@@ -72,7 +72,7 @@ jwt:
       audience: [https://api.example.com/mcp, "https://api.example.com/mcp/{segment}"]
 ```
 
-**A token's plan.** `jwt.plan` takes a consumer's plan from the token: `{claim, scope, values, otherwise}`. The plan is the value of `claim` when the token carries `scope` (if set) and the value is one of `values` (if set); otherwise it is `otherwise` (if set), and otherwise the token has no plan. The scope says what was granted and the claim what was paid for; both have to agree.
+**A token's plan.** `jwt.plan` takes a consumer's plan from the token: `{claim, scope, values, otherwise}`. The plan is the value of `claim` when the token carries `scope` (if set) and the value is one of `values` (if set); otherwise it is `otherwise` (if set), and otherwise the token passes with no plan; it is never refused for its plan. The scope says what was granted and the claim what was paid for; both have to agree.
 
 ```yaml
 jwt:
@@ -80,7 +80,7 @@ jwt:
   plan: {claim: tier, scope: "api:pro", values: [pro, business], otherwise: free}
 ```
 
-**Anonymous callers.** `anonymous` lets a request that presents no credential at all through as a consumer (`consumer`, default `anonymous`) on a plan: the first of `origins` whose `origin` matches the request's `Origin` header (or, without one, the origin of its `Referer`), else `plan`. An `origin` is matched exactly (scheme, host and port), or, written `https://*.example.com`, any subdomain of that host over that scheme, never the host itself. A request that presents a credential that is not valid is refused as before; it is never let through as anonymous. A browser can claim any origin it likes, so an origin decides limits, never entitlement: give it a plan with limits, not one that pays.
+**Anonymous callers.** `anonymous` lets a request that presents no credential at all through as a consumer (`consumer`, default `anonymous`) on a plan: the first of `origins` whose `origin` matches the request's `Origin` header (or, without one, the origin of its `Referer`), else `plan`. An `origin` is matched exactly (scheme, host and port), or, written `https://*.example.com`, any subdomain of that host over that scheme, never the host itself. A request that presents a credential that is not valid is refused as before; it is never let through as anonymous. A credential header or query parameter that is present but empty counts as no credential, the same in a header as in the query. A browser can claim any origin it likes, so an origin decides limits, never entitlement: give it a plan with limits, not one that pays.
 
 ```yaml
 auth:
@@ -93,7 +93,7 @@ auth:
 
 **Plans for every method.** A plan a token or an anonymous caller is on has the limits the `apiKey` keys document sets for it, exactly as a key's plan does. All anonymous callers are one consumer, so they share their plan's limits.
 
-A plan's `rateLimit` may be a list of `{limit, window}` (per second and per day, say); each is counted per consumer. One is named `plan`; with several, each is named `plan-<window>` as written (`plan-1s`, `plan-24h`).
+A plan's `rateLimit` may be a list of `{limit, window}` (per second and per day, say); each is counted per consumer. One is named `plan`; with several, each is named `plan-<window>` as written (`plan-1s`, `plan-24h`). Two limits in one plan with the same window length (`60s` and `1m`) are refused.
 
 **Identity for the upstream.** `identity` tells the upstream who crossed the line, so it can serve each consumer and plan differently without checking credentials itself:
 

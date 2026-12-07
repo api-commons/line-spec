@@ -1062,6 +1062,133 @@
           }
         }
       ]
+    },
+    {
+      "id": "anonymous-empty-header-is-no-credential",
+      "spec": "An empty key header counts as no credential.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            },
+            "anonymous": {
+              "plan": "free"
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": ""
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "anonymous-empty-query-is-no-credential",
+      "spec": "An empty key query parameter counts as no credential.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "query",
+              "name": "key",
+              "keys": "${KEYS_FILE}"
+            },
+            "anonymous": {
+              "plan": "free"
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders?key=",
+        "headers": {}
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-duplicate-window-refuses",
+      "spec": "Two limits with the same window length in one plan are a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "free": {
+                "rateLimit": [
+                  {
+                    "limit": 2,
+                    "window": "60s"
+                  },
+                  {
+                    "limit": 5,
+                    "window": "1m"
+                  }
+                ]
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
     }
   ]
 }
