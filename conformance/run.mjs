@@ -38,6 +38,8 @@ const suites = readdirSync(join(here, "cases")).filter((f) => f.endsWith(".json"
   .map((f) => JSON.parse(readFileSync(join(here, "cases", f), "utf8")))
   .filter((s) => suiteName === "all" || s.suite === suiteName);
 const only = arg("only");
+process.env.LINE_TEST_IDENTITY_SECRET = "conformance-identity-secret";
+delete process.env.LINE_TEST_NO_SUCH_SECRET;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const listen = (server) => new Promise((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${server.address().port}`)));
 const freePort = () => new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
@@ -285,6 +287,15 @@ async function check(e, got, ms, before) {
     for (const k of u.absentHeaders ?? []) if (k in last.headers) fails.push(`upstream received header ${k}, which must not be forwarded`);
     for (const [k, parts] of Object.entries(u.headerContains ?? {})) for (const p of parts) if (!String(last.headers[k] ?? "").includes(p)) fails.push(`upstream header ${k}: ${last.headers[k] ?? "(absent)"}, expected it to contain ${p}`);
     for (const [k, re] of Object.entries(u.headerMatches ?? {})) if (!new RegExp(re).test(String(last.headers[k] ?? ""))) fails.push(`upstream header ${k}: ${last.headers[k] ?? "(absent)"}, expected to match /${re}/`);
+    for (const k of u.headersAbsent ?? []) if (last.headers[k] !== undefined) fails.push(`upstream header ${k}: ${last.headers[k]}, expected absent`);
+    if (u.identity) {
+      const h = last.headers, want = u.identity, plan = want.plan ?? "";
+      if (h["line-consumer"] !== want.consumer) fails.push(`upstream Line-Consumer: ${h["line-consumer"] ?? "(absent)"}, expected ${want.consumer}`);
+      if ((h["line-plan"] ?? "") !== plan) fails.push(`upstream Line-Plan: ${h["line-plan"] ?? "(absent)"}, expected ${plan || "(absent)"}`);
+      const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(h["line-identity"] ?? "");
+      const mac = m && crypto.createHmac("sha256", process.env.LINE_TEST_IDENTITY_SECRET).update(`${m[1]}.${want.consumer}.${plan}`).digest("hex");
+      if (!m || mac !== m[2] || Math.abs(Date.now() / 1000 - Number(m[1])) > 300) fails.push(`upstream Line-Identity: ${h["line-identity"] ?? "(absent)"}, not a valid signature for ${want.consumer}/${plan}`);
+    }
   }
   for (const o of e.otlp ?? []) {
     const traceId = o.sameTraceAsUpstream ? String(last?.headers?.traceparent ?? "").split("-")[1] : null;

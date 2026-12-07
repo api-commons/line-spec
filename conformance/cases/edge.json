@@ -1,0 +1,1011 @@
+{
+  "suite": "edge",
+  "description": "Anonymous plans, token plans, audiences by path and identity for the upstream (MODULES.md#auth).",
+  "cases": [
+    {
+      "id": "anonymous-default-plan",
+      "spec": "With anonymous, a request with no credential passes as consumer anonymous on the default plan; identity tells the upstream.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {}
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "anonymous-origin-exact",
+      "spec": "An exact origin picks its plan.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "origin": "https://example.com"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "site"
+          }
+        }
+      }
+    },
+    {
+      "id": "anonymous-origin-subdomain",
+      "spec": "A *. origin matches a subdomain.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "origin": "https://docs.example.com"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "site"
+          }
+        }
+      }
+    },
+    {
+      "id": "anonymous-origin-wildcard-not-apex",
+      "spec": "A *. origin never matches the host itself.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "origin": "https://example.com"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "anonymous-origin-lookalike",
+      "spec": "An origin is matched on its host, not as a prefix.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "origin": "https://example.com.evil.test"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "anonymous-origin-scheme",
+      "spec": "An origin's scheme must match.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "origin": "http://docs.example.com"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "anonymous-referer",
+      "spec": "Without Origin, the Referer's origin is used.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "referer": "https://docs.example.com/page?q=1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "site"
+          }
+        }
+      }
+    },
+    {
+      "id": "anonymous-named-consumer",
+      "spec": "anonymous.consumer names the consumer.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "consumer": "public"
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {}
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "public",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "anonymous-bad-key-refused",
+      "spec": "A credential that is not valid is refused, never let through as anonymous.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            },
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "wrong"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "anonymous-bad-token-refused",
+      "spec": "A bearer token that is not valid is refused, never let through as anonymous.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}"
+            },
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer not.a.token"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "anonymous-key-still-works",
+      "spec": "A valid key alongside anonymous is its consumer.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            },
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "acme",
+            "plan": null
+          }
+        }
+      }
+    },
+    {
+      "id": "identity-strips-forged",
+      "spec": "Line-* identity headers a caller sends are removed and replaced.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "line-consumer": "admin",
+          "line-plan": "owner",
+          "line-identity": "t=1,v1=00"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "anonymous",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "identity-no-plan",
+      "spec": "A consumer with no plan gets no Line-Plan, and the plan is signed as empty.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "acme",
+            "plan": null
+          },
+          "headersAbsent": [
+            "line-plan"
+          ]
+        }
+      }
+    },
+    {
+      "id": "identity-secret-missing-refuses",
+      "spec": "An identity secret that is missing is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "anonymous": {
+              "plan": "free",
+              "origins": [
+                {
+                  "origin": "https://example.com",
+                  "plan": "site"
+                },
+                {
+                  "origin": "https://*.example.com",
+                  "plan": "site"
+                }
+              ]
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_NO_SUCH_SECRET"
+            }
+          }
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "jwt-plan-claim",
+      "spec": "A token with the scope and a listed claim value is on that plan.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "plan": {
+                "claim": "tier",
+                "scope": "api:pro",
+                "values": [
+                  "pro",
+                  "business"
+                ],
+                "otherwise": "free"
+              }
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "scope": "api:read api:pro",
+            "tier": "pro"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "user-1",
+            "plan": "pro"
+          }
+        }
+      }
+    },
+    {
+      "id": "jwt-plan-without-scope",
+      "spec": "Without the scope, the claim does not decide the plan.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "plan": {
+                "claim": "tier",
+                "scope": "api:pro",
+                "values": [
+                  "pro",
+                  "business"
+                ],
+                "otherwise": "free"
+              }
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "scope": "api:read",
+            "tier": "pro"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "user-1",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "jwt-plan-unlisted-value",
+      "spec": "A claim value not in values does not decide the plan.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "plan": {
+                "claim": "tier",
+                "scope": "api:pro",
+                "values": [
+                  "pro",
+                  "business"
+                ],
+                "otherwise": "free"
+              }
+            },
+            "identity": {
+              "secret": "env:LINE_TEST_IDENTITY_SECRET"
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "scope": "api:pro",
+            "tier": "owner"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "identity": {
+            "consumer": "user-1",
+            "plan": "free"
+          }
+        }
+      }
+    },
+    {
+      "id": "jwt-audience-list",
+      "spec": "audience may be a list; any one matches.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": [
+                "a",
+                "b"
+              ]
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "b"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "authorization": "Bearer ${JWT:t}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "jwt-audiences-segment",
+      "spec": "audiences by prefix; {segment} is the next path segment.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "https://api.test",
+              "audiences": [
+                {
+                  "prefix": "/mcp",
+                  "audience": [
+                    "https://api.test/mcp",
+                    "https://api.test/mcp/{segment}"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "tokens": {
+        "seg": {
+          "claims": {
+            "aud": "https://api.test/mcp/research"
+          }
+        },
+        "api": {
+          "claims": {
+            "aud": "https://api.test"
+          }
+        },
+        "whole": {
+          "claims": {
+            "aud": "https://api.test/mcp"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/mcp/research",
+            "headers": {
+              "authorization": "Bearer ${JWT:seg}"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/mcp/insights",
+            "headers": {
+              "authorization": "Bearer ${JWT:seg}"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "upstreamNotCalled": true
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/mcp/insights",
+            "headers": {
+              "authorization": "Bearer ${JWT:whole}"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/mcp",
+            "headers": {
+              "authorization": "Bearer ${JWT:api}"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "upstreamNotCalled": true
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "headers": {
+              "authorization": "Bearer ${JWT:api}"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/search",
+            "headers": {
+              "authorization": "Bearer ${JWT:seg}"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "upstreamNotCalled": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "anonymous-plan-limits",
+      "spec": "An anonymous plan has the keys document's limits; all anonymous callers share them; several windows are named plan-<window>.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${BOUNDARY:consumers}",
+              "key": "${BOUNDARY_KEY}"
+            },
+            "anonymous": {
+              "plan": "free"
+            }
+          }
+        }
+      },
+      "boundaries": {
+        "consumers": {
+          "doc": {
+            "plans": {
+              "free": {
+                "rateLimit": [
+                  {
+                    "limit": 2,
+                    "window": "60s"
+                  },
+                  {
+                    "limit": 100,
+                    "window": "24h"
+                  }
+                ]
+              }
+            },
+            "keys": [
+              {
+                "consumer": "acme",
+                "key": "k_live_acme"
+              }
+            ]
+          },
+          "sign": "good"
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {}
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "\"plan-60s\";q=2;w=60, \"plan-24h\";q=100;w=86400"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "origin": "https://elsewhere.test"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {}
+          },
+          "expect": {
+            "status": 429,
+            "upstreamNotCalled": true
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "headersAbsent": [
+              "ratelimit-policy"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

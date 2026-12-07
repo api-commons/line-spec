@@ -61,6 +61,50 @@ A plan's `rateLimit` is named `plan` and counts each consumer on the plan separa
 
 **jwt** reads `Authorization: Bearer <token>`. Signing keys come from the issuer's metadata: `<issuer>/.well-known/openid-configuration`, falling back to `<issuer>/.well-known/oauth-authorization-server` ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)), then its `jwks_uri`. Required: a supported signature (`RS256` or `ES256`) by a key in that set, `iss` equal to `issuer`, `aud` containing `audience` when configured, `exp` in the future and `nbf` (if present) in the past, with 60 seconds of leeway. Scopes are read from `scope` (space-separated) or `scp` (array). The consumer identity is `sub`. The key set is fetched on first use and refetched when a token names an unknown `kid`, at most once a minute.
 
+**Audience by path.** `audience` may be one string or a list; a token passes if its `aud` contains any of them. `audiences` sets them per path instead: a list of `{prefix, audience}`, where the longest `prefix` that matches the request path wins and `audience` (a string or a list) replaces the line-wide one. In an audience, `{segment}` stands for the path segment right after the prefix; an audience whose `{segment}` would be empty is skipped. So one line can stand in front of an MCP server whose toolsets are each their own protected resource ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)):
+
+```yaml
+jwt:
+  issuer: https://id.example.com
+  audience: https://api.example.com
+  audiences:
+    - prefix: /mcp
+      audience: [https://api.example.com/mcp, "https://api.example.com/mcp/{segment}"]
+```
+
+**A token's plan.** `jwt.plan` takes a consumer's plan from the token: `{claim, scope, values, otherwise}`. The plan is the value of `claim` when the token carries `scope` (if set) and the value is one of `values` (if set); otherwise it is `otherwise` (if set), and otherwise the token has no plan. The scope says what was granted and the claim what was paid for; both have to agree.
+
+```yaml
+jwt:
+  issuer: https://id.example.com
+  plan: {claim: tier, scope: "api:pro", values: [pro, business], otherwise: free}
+```
+
+**Anonymous callers.** `anonymous` lets a request that presents no credential at all through as a consumer (`consumer`, default `anonymous`) on a plan: the first of `origins` whose `origin` matches the request's `Origin` header (or, without one, the origin of its `Referer`), else `plan`. An `origin` is matched exactly (scheme, host and port), or, written `https://*.example.com`, any subdomain of that host over that scheme, never the host itself. A request that presents a credential that is not valid is refused as before; it is never let through as anonymous. A browser can claim any origin it likes, so an origin decides limits, never entitlement: give it a plan with limits, not one that pays.
+
+```yaml
+auth:
+  anonymous:
+    plan: free
+    origins:
+      - {origin: "https://example.com", plan: site}
+      - {origin: "https://*.example.com", plan: site}
+```
+
+**Plans for every method.** A plan a token or an anonymous caller is on has the limits the `apiKey` keys document sets for it, exactly as a key's plan does. All anonymous callers are one consumer, so they share their plan's limits.
+
+A plan's `rateLimit` may be a list of `{limit, window}` (per second and per day, say); each is counted per consumer. One is named `plan`; with several, each is named `plan-<window>` as written (`plan-1s`, `plan-24h`).
+
+**Identity for the upstream.** `identity` tells the upstream who crossed the line, so it can serve each consumer and plan differently without checking credentials itself:
+
+```yaml
+auth:
+  identity:
+    secret: env:LINE_IDENTITY_SECRET    # or a file: URL; never the secret itself
+```
+
+The line removes any `Line-Consumer`, `Line-Plan` and `Line-Identity` headers a caller sent, and on each request it lets through sets `Line-Consumer` to the consumer, `Line-Plan` to its plan (absent when it has none) and `Line-Identity: t=<unix seconds>,v1=<signature>`, where the signature is the lowercase hex HMAC-SHA256, keyed by the secret, of `<t>.<consumer>.<plan>` (the plan empty when it has none). An upstream accepts the headers only when the signature matches and `t` is within five minutes of its clock. A secret that is missing or empty is a refusal to start.
+
 ## rateLimit
 
 A fixed window of `window` length, counted per key: the client IP (`ip`, the default), the identity from `auth` (`consumer`; a request with no identity is counted by IP), or one shared counter (`global`). Every response carries the IETF RateLimit headers ([draft-ietf-httpapi-ratelimit-headers](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/)):
