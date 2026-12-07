@@ -5,71 +5,261 @@
     {
       "id": "reverse-get-query",
       "spec": "Reverse mode sends method, path and query to the upstream unchanged.",
-      "config": { "line": "0.1", "mode": "reverse", "upstream": "${UPSTREAM}" },
-      "request": { "method": "GET", "path": "/orders?status=open&limit=2" },
-      "expect": { "status": 200, "upstream": { "method": "GET", "path": "/orders?status=open&limit=2" } }
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders?status=open&limit=2"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "method": "GET",
+          "path": "/orders?status=open&limit=2"
+        }
+      }
     },
     {
       "id": "reverse-post-body",
       "spec": "Request bodies and content types pass through byte for byte.",
-      "config": { "line": "0.1", "mode": "reverse", "upstream": "${UPSTREAM}" },
-      "request": { "method": "POST", "path": "/orders", "headers": { "content-type": "application/json" }, "body": "{\"sku\":\"A-1\",\"qty\":3}" },
-      "expect": { "status": 200, "upstream": { "method": "POST", "body": "{\"sku\":\"A-1\",\"qty\":3}", "headers": { "content-type": "application/json" } } }
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/orders",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"sku\":\"A-1\",\"qty\":3}"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "method": "POST",
+          "body": "{\"sku\":\"A-1\",\"qty\":3}",
+          "headers": {
+            "content-type": "application/json"
+          }
+        }
+      }
     },
     {
       "id": "reverse-upstream-status",
       "spec": "Upstream status codes, headers and bodies are returned unchanged, errors included.",
-      "config": { "line": "0.1", "mode": "reverse", "upstream": "${UPSTREAM}" },
-      "request": { "method": "GET", "path": "/status/404" },
-      "expect": { "status": 404, "headers": { "x-upstream": "echo" }, "bodyContains": "not here" }
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/status/404"
+      },
+      "expect": {
+        "status": 404,
+        "headers": {
+          "x-upstream": "echo"
+        },
+        "bodyContains": "not here"
+      }
     },
     {
       "id": "reverse-upstream-path-prefix",
       "spec": "A path on the upstream URL is a prefix for every request.",
-      "config": { "line": "0.1", "mode": "reverse", "upstream": "${UPSTREAM}/v2" },
-      "request": { "method": "GET", "path": "/orders/7" },
-      "expect": { "status": 200, "upstream": { "path": "/v2/orders/7" } }
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}/v2"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders/7"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "path": "/v2/orders/7"
+        }
+      }
     },
     {
       "id": "reverse-hop-by-hop",
       "spec": "Hop-by-hop headers, including any named in Connection, are not forwarded (RFC 9110 7.6.1).",
-      "config": { "line": "0.1", "mode": "reverse", "upstream": "${UPSTREAM}" },
-      "request": { "method": "GET", "path": "/", "headers": { "connection": "x-drop-me", "x-drop-me": "1", "x-keep-me": "1" } },
-      "expect": { "status": 200, "upstream": { "headers": { "x-keep-me": "1" }, "absentHeaders": ["x-drop-me"] } }
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/",
+        "headers": {
+          "connection": "x-drop-me",
+          "x-drop-me": "1",
+          "x-keep-me": "1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "headers": {
+            "x-keep-me": "1"
+          },
+          "absentHeaders": [
+            "x-drop-me"
+          ]
+        }
+      }
     },
     {
       "id": "reverse-forwarded",
       "spec": "The line adds an RFC 7239 Forwarded header carrying for= and proto=. It is the only header the baseline adds.",
-      "config": { "line": "0.1", "mode": "reverse", "upstream": "${UPSTREAM}" },
-      "request": { "method": "GET", "path": "/" },
-      "expect": { "status": 200, "upstream": { "headerContains": { "forwarded": ["for=", "proto=http"] } } }
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "headerContains": {
+            "forwarded": [
+              "for=",
+              "proto=http"
+            ]
+          }
+        }
+      }
     },
     {
       "id": "reverse-unreachable",
       "spec": "When the upstream cannot be reached the line answers 502 as RFC 9457 Problem Details.",
-      "config": { "line": "0.1", "mode": "reverse", "upstream": "${UNREACHABLE}" },
-      "request": { "method": "GET", "path": "/" },
-      "expect": { "status": 502, "headers": { "content-type": "application/problem+json" }, "json": { "status": 502 } }
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UNREACHABLE}"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/"
+      },
+      "expect": {
+        "status": 502,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "json": {
+          "status": 502
+        }
+      }
     },
     {
       "id": "forward-absolute-form",
       "spec": "Forward mode sends an absolute-form request to the origin it names.",
-      "config": { "line": "0.1", "mode": "forward" },
-      "request": { "method": "GET", "absolute": "${UPSTREAM}/catalog?page=2" },
-      "expect": { "status": 200, "upstream": { "path": "/catalog?page=2" } }
+      "config": {
+        "line": "0.1",
+        "mode": "forward"
+      },
+      "request": {
+        "method": "GET",
+        "absolute": "${UPSTREAM}/catalog?page=2"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "path": "/catalog?page=2"
+        }
+      }
     },
     {
       "id": "forward-connect",
       "spec": "Forward mode opens a CONNECT tunnel and relays bytes both ways, so clients can reach HTTPS origins.",
-      "config": { "line": "0.1", "mode": "forward" },
-      "request": { "method": "CONNECT", "tunnelTo": "${UPSTREAM}", "path": "/through-the-tunnel" },
-      "expect": { "status": 200, "upstream": { "path": "/through-the-tunnel" } }
+      "config": {
+        "line": "0.1",
+        "mode": "forward"
+      },
+      "request": {
+        "method": "CONNECT",
+        "tunnelTo": "${UPSTREAM}",
+        "path": "/through-the-tunnel"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "path": "/through-the-tunnel"
+        }
+      }
     },
     {
       "id": "refuse-unknown-module",
       "spec": "A line refuses to start, exiting non-zero, on a configuration it cannot honor exactly: invalid, or declaring a module it does not implement. It never ignores a setting.",
-      "config": { "line": "0.1", "mode": "reverse", "upstream": "${UPSTREAM}", "modules": { "everythingElse": { "enabled": true } } },
-      "expect": { "exitNonZero": true }
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "everythingElse": {
+            "enabled": true
+          }
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "health",
+      "spec": "health: GET is answered by the line before any module, never reaching the upstream or auth.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "health": "/healthz",
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/healthz"
+          },
+          "expect": {
+            "status": 200,
+            "upstreamNotCalled": true,
+            "jsonPath": {
+              "status": "ok"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders"
+          },
+          "expect": {
+            "status": 401,
+            "upstreamNotCalled": true
+          }
+        }
+      ]
     }
   ]
 }

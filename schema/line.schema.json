@@ -38,6 +38,11 @@
       "pattern": "^https?://",
       "description": "Required in reverse mode, refused in forward mode. The origin every request is sent to. A path on the upstream is a prefix: upstream https://api.example.com/v2 and request /orders reach https://api.example.com/v2/orders."
     },
+    "health": {
+      "type": "string",
+      "pattern": "^/",
+      "description": "A path the line answers itself (GET or HEAD: 200 {\"status\":\"ok\"}) before any module runs, for load-balancer health checks."
+    },
     "boundary": {
       "type": "object",
       "required": [

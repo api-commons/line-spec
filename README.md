@@ -6,10 +6,10 @@ This repository is the **specification**: the configuration schema, the boundary
 
 | Implementation | Package | Status |
 |---|---|---|
-| `line-go` | `github.com/api-commons/line-go` | core, seven modules, boundaries, CLI, MCP (160/160) |
-| `line-js` | `@api-commons/line` | core, seven modules, boundaries, CLI, MCP (160/160) |
-| `line-python` | `apicommons-line` | core, seven modules, boundaries, CLI, MCP (160/160) |
-| `line-java` | `org.apicommons:line` | core, seven modules, boundaries, CLI, MCP (160/160) |
+| `line-go` | `github.com/api-commons/line-go` | core, seven modules, boundaries, CLI, MCP (161/161) |
+| `line-js` | `@api-commons/line` | core, seven modules, boundaries, CLI, MCP (161/161) |
+| `line-python` | `apicommons-line` | core, seven modules, boundaries, CLI, MCP (161/161) |
+| `line-java` | `org.apicommons:line` | core, seven modules, boundaries, CLI, MCP (161/161) |
 
 ## The vocabulary
 
@@ -28,6 +28,8 @@ upstream: https://api.example.com
 ```
 
 That is a complete line. In `reverse` mode it forwards method, path, query, headers and body to the upstream unchanged; strips hop-by-hop headers; adds an [RFC 7239](https://www.rfc-editor.org/rfc/rfc7239) `Forwarded` header and nothing else; and answers an unreachable upstream with `502` as [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details. In `forward` mode there is no upstream — clients send absolute-form requests or open `CONNECT` tunnels, and the line carries them.
+
+`health: /healthz` (optional) names a path the line answers itself: `GET` or `HEAD` on it returns `200` with `{"status": "ok"}` before any module runs, so a load balancer's checks are never authenticated, limited, metered, recorded or sent upstream. Any other method on it is proxied as usual.
 
 ## Adding modules
 
