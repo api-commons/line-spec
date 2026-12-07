@@ -1006,6 +1006,62 @@
           }
         }
       ]
+    },
+    {
+      "id": "jwt-audiences-none-left",
+      "spec": "A prefix whose audiences all need a {segment} the path lacks lets no token through.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audiences": [
+                {
+                  "prefix": "/mcp",
+                  "audience": "https://api.test/mcp/{segment}"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "tokens": {
+        "t": {
+          "claims": {
+            "aud": "https://api.test/mcp/research"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/mcp",
+            "headers": {
+              "authorization": "Bearer ${JWT:t}"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "upstreamNotCalled": true
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/mcp/research",
+            "headers": {
+              "authorization": "Bearer ${JWT:t}"
+            }
+          },
+          "expect": {
+            "status": 200
+          }
+        }
+      ]
     }
   ]
 }
