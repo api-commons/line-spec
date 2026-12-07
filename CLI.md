@@ -33,6 +33,12 @@ With `--json` it answers `{"valid": true|false, "errors": [{"path": "<dotted pat
 
 What this line does, in plain language, module by module in the order they apply. With `--json`: `{"mode": "...", "upstream": "...", "boundary": "<url or null>", "modules": [{"module": "<name>", "does": "<one sentence>"}]}`.
 
+## line build &lt;config&gt; [--out &lt;file&gt;] [--json]
+
+Where an implementation compiles modules in rather than loading them on demand, `line build` makes a line that carries only the modules this configuration runs: the ones it declares, the ones they imply (`rateLimit` under `auth.apiKey`), and, with a boundary, the ones its floor applies now. The code a line carries grows with what it declares. With `--json`: `{"written": "<path>", "bytes": <n>, "modules": [...], "without": [...]}`.
+
+A line given a configuration that declares a module it was built without refuses to start, and `line check` reports it with the fix. If a boundary later requires a module the line lacks, the refresh is refused and the line keeps its last good build. Implementations that load modules only when declared (line-js, line-python, line-java) need no build step.
+
 ## line mcp
 
 Serves the same functions to any agent as a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio: newline-delimited JSON-RPC 2.0, protocol version `2025-06-18`. Add it to an agent as the command `line mcp`.
