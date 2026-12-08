@@ -1131,6 +1131,141 @@
           }
         }
       ]
+    },
+    {
+      "id": "meter-mcp-tool",
+      "spec": "A JSON-RPC tools/call is metered as tools/call <name>, and its body reaches the upstream unchanged.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "call": 0.25
+              }
+            ]
+          },
+          "telemetry": {
+            "otlp": "${OTLP}"
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"find_tags\",\"arguments\":{\"q\":\"oauth\"}}}"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"find_tags\",\"arguments\":{\"q\":\"oauth\"}}}"
+        },
+        "otlp": [
+          {
+            "path": "/v1/metrics",
+            "contains": [
+              "tools/call find_tags"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "meter-mcp-other-method",
+      "spec": "Another JSON-RPC method keeps the usual operation.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "call": 0.25
+              }
+            ]
+          },
+          "telemetry": {
+            "otlp": "${OTLP}"
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+        },
+        "otlp": [
+          {
+            "path": "/v1/metrics",
+            "contains": [
+              "POST /mcp"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "meter-mcp-not-json",
+      "spec": "A body that is not JSON keeps the usual operation.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "meter": {
+            "expose": "/_line/usage",
+            "prices": [
+              {
+                "call": 0.25
+              }
+            ]
+          },
+          "telemetry": {
+            "otlp": "${OTLP}"
+          }
+        }
+      },
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "content-type": "text/plain"
+        },
+        "body": "tools/call find_tags"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "body": "tools/call find_tags"
+        },
+        "otlp": [
+          {
+            "path": "/v1/metrics",
+            "contains": [
+              "POST /mcp"
+            ]
+          }
+        ]
+      }
     }
   ]
 }
