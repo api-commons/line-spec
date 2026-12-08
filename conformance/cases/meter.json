@@ -1266,6 +1266,59 @@
           }
         ]
       }
+    },
+    {
+      "id": "meter-operation-unmatched-pass",
+      "spec": "With routes.unmatched: pass, a matched request is named by its operationId and an unmatched one as without an OpenAPI.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_V1_FILE}",
+            "unmatched": "pass"
+          },
+          "meter": {
+            "expose": "/_line/usage"
+          }
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/v1/orders/7"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/mcp"
+          },
+          "expect": {
+            "status": 200
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/_line/usage"
+          },
+          "expect": {
+            "status": 200,
+            "jsonPath": {
+              "totals.calls": 2,
+              "operations.0.operation": "GET /mcp",
+              "operations.1.operation": "getOrder"
+            }
+          }
+        }
+      ]
     }
   ]
 }

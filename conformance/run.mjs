@@ -15,7 +15,8 @@
  * ${UNREACHABLE}, ${ISSUER} (an OpenID provider with ES256 and RS256 keys),
  * ${OTLP} (an OTLP/HTTP collector), ${KEYS_FILE} (consumers acme, key
  * k_live_acme, and globex, stored as the SHA-256 of k_live_globex),
- * ${OPENAPI_FILE} (GET+POST /orders, GET /orders/{id}), and in request
+ * ${OPENAPI_FILE} (GET+POST /orders, GET /orders/{id}), ${OPENAPI_V1_FILE} (the same
+ * under the server https://{host}/{base}, base defaulting to v1), and in request
  * headers ${JWT:<name>} for a token defined in the case's "tokens". A case's
  * "boundaries" are served at ${BOUNDARY:<name>} (see serveBoundary), signed
  * with the key at ${BOUNDARY_KEY}; a step {"setBoundary": {...}} replaces one.
@@ -217,6 +218,12 @@ writeFileSync(join(fixtures, "openapi.json"), JSON.stringify({
 writeFileSync(join(fixtures, "apis.json"), JSON.stringify({
   name: "Orders", apis: [{ name: "Orders API", baseURL: UPSTREAM, properties: [{ type: "OpenAPI", url: pathToFileURL(join(fixtures, "openapi.json")).href }] }],
 }, null, 2));
+writeFileSync(join(fixtures, "openapi-v1.json"), JSON.stringify({
+  openapi: "3.1.0", info: { title: "Orders v1", version: "1" },
+  servers: [{ url: "https://{host}/{base}", variables: { host: { default: "orders.example" }, base: { default: "v1" } } }],
+  paths: { "/orders": { get: { operationId: "listOrders" } }, "/orders/{id}": { get: { operationId: "getOrder" } } },
+}, null, 2));
+const OPENAPI_V1_FILE = pathToFileURL(join(fixtures, "openapi-v1.json")).href;
 const KEYS_FILE = pathToFileURL(join(fixtures, "keys.json")).href;
 const OPENAPI_FILE = pathToFileURL(join(fixtures, "openapi.json")).href;
 writeFileSync(join(fixtures, "boundary-key.jwk"), JSON.stringify({ ...boundaryKey.publicKey.export({ format: "jwk" }), alg: "ES256", use: "sig" }));
@@ -237,7 +244,7 @@ writeFileSync(join(fixtures, "plans.yml"), JSON.stringify({
 const PLANS_FILE = pathToFileURL(join(fixtures, "plans.yml")).href;
 const APIS_JSON_FILE = pathToFileURL(join(fixtures, "apis.json")).href;
 const OPENAPI_PATH = join(fixtures, "openapi.json");
-const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, OPENAPI_PATH, APIS_JSON_FILE, PLANS_FILE, BOUNDARY_KEY, STATE, HUB, HUB_KEY, HUB_TOKEN_FILE };
+const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, OPENAPI_V1_FILE, OPENAPI_PATH, APIS_JSON_FILE, PLANS_FILE, BOUNDARY_KEY, STATE, HUB, HUB_KEY, HUB_TOKEN_FILE };
 
 /* --------------------------------------------------------------- the line */
 

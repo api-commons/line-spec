@@ -1234,6 +1234,125 @@
       }
     },
     {
+      "id": "routes-openapi-server-path",
+      "spec": "Paths are relative to the first server: its path (variables at their defaults) prefixes every operation, and the request is forwarded unchanged.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_V1_FILE}"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/v1/orders/42"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "path": "/v1/orders/42"
+        }
+      }
+    },
+    {
+      "id": "routes-openapi-server-path-required",
+      "spec": "Under a server with a path, an operation's path without that prefix matches nothing.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_V1_FILE}"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders/42"
+      },
+      "expect": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/problem+json"
+        },
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "routes-unmatched-pass-path",
+      "spec": "unmatched: pass forwards a path the OpenAPI does not define.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_FILE}",
+            "unmatched": "pass"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/customers"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "path": "/customers"
+        }
+      }
+    },
+    {
+      "id": "routes-unmatched-pass-method",
+      "spec": "unmatched: pass forwards a method the OpenAPI does not define on a known path.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_FILE}",
+            "unmatched": "pass"
+          }
+        }
+      },
+      "request": {
+        "method": "DELETE",
+        "path": "/orders/42"
+      },
+      "expect": {
+        "status": 200,
+        "upstream": {
+          "method": "DELETE",
+          "path": "/orders/42"
+        }
+      }
+    },
+    {
+      "id": "routes-unmatched-invalid",
+      "spec": "unmatched is reject or pass; anything else is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "routes": {
+            "openapi": "${OPENAPI_FILE}",
+            "unmatched": "allow"
+          }
+        }
+      },
+      "request": null,
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
       "id": "telemetry-traces",
       "spec": "Each request is a SERVER span exported to /v1/traces, in the same trace as the traceparent the upstream receives.",
       "config": {

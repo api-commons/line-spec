@@ -124,6 +124,8 @@ Counters are local to one line. Shared counters across lines are a boundary serv
 
 - **rules**: the longest matching `prefix` sends the request to that rule's `upstream` instead of the line's. With `stripPrefix: true` the prefix is removed before forwarding. No rule matches: the line's own `upstream`.
 - **openapi**: only requests whose method and path match an operation in the OpenAPI document pass (path templates like `/orders/{id}` match one segment). Anything else: `404`, or `405` when the path exists but the method does not. Read at startup; unreadable is a refusal to start.
+  - **The server's path.** As OpenAPI defines them, paths are relative to the server: the path of the document's first `servers` URL (absolute or relative, its variables replaced by their defaults, without a trailing `/`) is the prefix every operation's path is matched under. `https://api.example.com/v1` with `/orders/{id}` matches `/v1/orders/42` and not `/orders/42`. No `servers`, or a server with no path: no prefix. The request is forwarded with its path unchanged.
+- **unmatched**: what happens to a request that matches no operation. `reject` (the default) answers `404` or `405` as above. `pass` forwards it like any other request: the OpenAPI then names operations (for `meter`) without limiting what the line carries, for a line in front of more than one API.
 - **overlay**: an OpenAPI Overlay applied to `openapi` before matching. Not yet provided by any implementation, so declaring it is a refusal to start.
 
 ## telemetry

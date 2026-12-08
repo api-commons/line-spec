@@ -485,7 +485,7 @@
         "openapi": {
           "type": "string",
           "format": "uri",
-          "description": "An OpenAPI document (optionally with an Overlay applied) whose paths are the only ones the line accepts; anything else returns 404 as Problem Details."
+          "description": "An OpenAPI document whose operations (under the path of its first server) are the only ones the line accepts, unless unmatched is pass; they also name operations for meter."
         },
         "overlay": {
           "type": "string",
@@ -516,6 +516,15 @@
               }
             }
           }
+        },
+        "unmatched": {
+          "type": "string",
+          "enum": [
+            "reject",
+            "pass"
+          ],
+          "default": "reject",
+          "description": "A request matching no operation: reject (404, or 405 for a known path) or pass (forwarded; the OpenAPI only names operations)."
         }
       }
     },
