@@ -5,7 +5,7 @@
  * upstreams, the identity provider and the telemetry collector it provides
  * saw. Node 18+ standard library only.
  *
- *   node conformance/run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|consumers|cli|all] [--only <case-id>]
+ *   node conformance/run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|consumers|edge|hub|cli|all] [--only <case-id>]
  *
  * {config} is replaced with the path of a JSON config file (JSON is YAML, so a
  * line that reads YAML reads it too).
@@ -32,13 +32,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : dflt; };
 const cmd = arg("cmd");
-if (!cmd) { console.error('Usage: run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|consumers|cli|all] [--only id]'); process.exit(2); }
+if (!cmd) { console.error('Usage: run.mjs --cmd "<command with {config}>" [--suite core|modules|boundaries|meter|consumers|edge|hub|cli|all] [--only id]'); process.exit(2); }
 const suiteName = arg("suite", "all");
 const suites = readdirSync(join(here, "cases")).filter((f) => f.endsWith(".json")).sort()
   .map((f) => JSON.parse(readFileSync(join(here, "cases", f), "utf8")))
   .filter((s) => suiteName === "all" || s.suite === suiteName);
 const only = arg("only");
 process.env.LINE_TEST_IDENTITY_SECRET = "conformance-identity-secret";
+process.env.LINE_TEST_HUB_TOKEN = "conformance-hub-token";
+process.env.LINE_TEST_HUB_WRONG_TOKEN = "not-the-hub-token";
 delete process.env.LINE_TEST_NO_SUCH_SECRET;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const listen = (server) => new Promise((r) => server.listen(0, "127.0.0.1", () => r(`http://127.0.0.1:${server.address().port}`)));
@@ -168,6 +170,37 @@ function serveBoundary(name, spec) {
   servedBoundaries.set(name, { bytes, sig });
 }
 
+/* -------------------------------------------------------------------- hub */
+
+// A reference hub (HUB.md#the-hub-protocol). It answers only requests carrying
+// Bearer ${process.env.LINE_TEST_HUB_TOKEN}; it serves a case's "hub.consumers"
+// signed with its own key (or with a key nobody pinned, "hub.sign": "wrong"),
+// that key at /line/v1/key.jwk (unless "hub.noKey"), and collects OTLP into
+// the same list the collector does, marked hub: true. Every request is logged
+// in hubSeen for "hubRequests" expectations.
+const hubKey = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+let hubCase = {}, hubSeen = [];
+const hubServer = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    const authorized = req.headers.authorization === `Bearer ${process.env.LINE_TEST_HUB_TOKEN}`;
+    hubSeen.push({ method: req.method, path: req.url, authorized });
+    if (!authorized) { res.writeHead(401, { "content-type": "application/problem+json" }); return res.end('{"title":"Unauthorized","status":401}'); }
+    if (req.method === "POST" && /^\/v1\/(traces|logs|metrics)$/.test(req.url)) {
+      collected.push({ path: req.url, contentType: req.headers["content-type"], body, hub: true });
+      res.writeHead(200, { "content-type": "application/json" }); return res.end("{}");
+    }
+    const bytes = Buffer.from(JSON.stringify(hubCase.consumers ?? { keys: [] }, null, 2));
+    const signer = hubCase.sign === "wrong" ? stranger.privateKey : hubKey.privateKey;
+    if (req.url === "/line/v1/consumers") { res.writeHead(200, { "content-type": "application/json" }); return res.end(bytes); }
+    if (req.url === "/line/v1/consumers.sig") { res.writeHead(200, { "content-type": "text/plain" }); return res.end(crypto.sign("sha256", bytes, { key: signer, dsaEncoding: "ieee-p1363" }).toString("base64url")); }
+    if (req.url === "/line/v1/key.jwk" && !hubCase.noKey) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ ...hubKey.publicKey.export({ format: "jwk" }), alg: "ES256", use: "sig" })); }
+    res.writeHead(404); res.end();
+  });
+});
+const HUB = await listen(hubServer);
+
 /* ------------------------------------------------------------------ files */
 
 const fixtures = mkdtempSync(join(tmpdir(), "line-fixtures-"));
@@ -188,6 +221,10 @@ const KEYS_FILE = pathToFileURL(join(fixtures, "keys.json")).href;
 const OPENAPI_FILE = pathToFileURL(join(fixtures, "openapi.json")).href;
 writeFileSync(join(fixtures, "boundary-key.jwk"), JSON.stringify({ ...boundaryKey.publicKey.export({ format: "jwk" }), alg: "ES256", use: "sig" }));
 const BOUNDARY_KEY = pathToFileURL(join(fixtures, "boundary-key.jwk")).href;
+writeFileSync(join(fixtures, "hub-key.jwk"), JSON.stringify({ ...hubKey.publicKey.export({ format: "jwk" }), alg: "ES256", use: "sig" }));
+const HUB_KEY = pathToFileURL(join(fixtures, "hub-key.jwk")).href;
+writeFileSync(join(fixtures, "hub-token"), `${process.env.LINE_TEST_HUB_TOKEN}\n`);
+const HUB_TOKEN_FILE = pathToFileURL(join(fixtures, "hub-token")).pathname;
 const entry = (name, metric, price, unit) => ({ label: name, name, type: "metered", metric, limit: -1, timeFrame: "usage", unit, price });
 writeFileSync(join(fixtures, "plans.yml"), JSON.stringify({
   name: "Test Plans", specification: "API Commons Plans", specificationVersion: "0.1", provider: "Test", modified: "2026-12-01", currency: "USD",
@@ -200,7 +237,7 @@ writeFileSync(join(fixtures, "plans.yml"), JSON.stringify({
 const PLANS_FILE = pathToFileURL(join(fixtures, "plans.yml")).href;
 const APIS_JSON_FILE = pathToFileURL(join(fixtures, "apis.json")).href;
 const OPENAPI_PATH = join(fixtures, "openapi.json");
-const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, OPENAPI_PATH, APIS_JSON_FILE, PLANS_FILE, BOUNDARY_KEY, STATE };
+const PLACES = { UPSTREAM2, UPSTREAM, UNREACHABLE, ISSUER, OTLP, KEYS_FILE, OPENAPI_FILE, OPENAPI_PATH, APIS_JSON_FILE, PLANS_FILE, BOUNDARY_KEY, STATE, HUB, HUB_KEY, HUB_TOKEN_FILE };
 
 /* --------------------------------------------------------------- the line */
 
@@ -303,13 +340,21 @@ async function check(e, got, ms, before) {
     const deadline = Date.now() + (o.withinMs ?? 8000);
     let hit = null;
     while (!hit && Date.now() < deadline) {
-      hit = collected.find((c) => c.path === o.path && want.every((w) => c.body.includes(w)));
+      hit = collected.find((c) => c.path === o.path && (o.hub === undefined || !!c.hub === o.hub) && want.every((w) => c.body.includes(w)));
       if (!hit) await sleep(100);
     }
     if (o.sameTraceAsUpstream && !traceId) fails.push("the upstream received no traceparent");
     else if (!hit) fails.push(`collector received no ${o.path} export containing ${want.map((w) => JSON.stringify(w)).join(", ")} (got ${collected.filter((c) => c.path === o.path).length} ${o.path} exports)`);
     else if (!String(hit.contentType).startsWith("application/json")) fails.push(`${o.path} export sent as ${hit.contentType}, expected application/json`);
   }
+  for (const h of e.hubRequests ?? []) {
+    const deadline = Date.now() + (h.withinMs ?? 8000);
+    let hit = null;
+    while (!hit && Date.now() < deadline) { hit = hubSeen.find((r) => r.path === h.path && (h.method === undefined || r.method === h.method)); if (!hit) await sleep(100); }
+    if (!hit) fails.push(`the hub received no ${h.method ?? ""} ${h.path} (got ${hubSeen.map((r) => r.path).join(", ") || "nothing"})`.replace("  ", " "));
+    else if (!hit.authorized) fails.push(`the hub received ${h.path} without the line's token as a Bearer credential`);
+  }
+  for (const p of e.hubNotRequested ?? []) if (hubSeen.some((r) => r.path === p)) fails.push(`the hub received ${p}, which the line must not request`);
   return fails;
 }
 
@@ -408,6 +453,7 @@ for (const suite of suites) {
     c.config.listen = `127.0.0.1:${port}`;
     seen = []; collected = [];
     stateSeed = c.state?.seed ?? {}; stateTotals = {}; stateLog = [];
+    hubCase = c.hub ?? {}; hubSeen = [];
     // Shared limits count in clock-aligned windows: a case that straddled a
     // minute boundary would start again from zero mid-case. Start it with time to spare.
     if (c.state) { const left = 60000 - (Date.now() % 60000); if (left < 15000) await new Promise((r) => setTimeout(r, left + 250)); }

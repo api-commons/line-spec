@@ -43,6 +43,33 @@
       "pattern": "^/",
       "description": "A path the line answers itself (GET or HEAD: 200 {\"status\":\"ok\"}) before any module runs, for load-balancer health checks."
     },
+    "hub": {
+      "type": "object",
+      "required": [
+        "url",
+        "token"
+      ],
+      "additionalProperties": false,
+      "description": "Turn on a hub (HUB.md): telemetry and the meter report to it, and an apiKey declared without keys takes the hub's signed consumer list. Fills in only what is absent; never declares auth.",
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://",
+          "description": "The hub's base URL."
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^(env|file):.+",
+          "description": "The line's hub token, env:NAME or file:PATH, sent as a Bearer credential on every request to the hub. Never a literal."
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^file:",
+          "description": "A file: URL to the hub's ES256 public key (JWK), pinning it. Without it the key is fetched from the hub once at startup."
+        }
+      }
+    },
     "boundary": {
       "type": "object",
       "required": [

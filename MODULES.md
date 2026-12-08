@@ -10,6 +10,8 @@ What each module does, precisely enough to test. The configuration of each is de
 - **Credentials pass through.** Modules that check a credential do not remove or rewrite it.
 - **Order.** Modules apply in this order, outermost first: `telemetry`, `cors`, `auth`, `rateLimit`, `routes`, `meter`, `timeouts`, then the core proxy. Telemetry therefore records refused requests too, CORS preflights are answered before authentication (browsers send preflights without credentials), a `consumer` rate-limit key sees the identity `auth` established, and `meter` counts only what reaches the upstream, by the operation `routes` matched.
 
+**A hub.** A top-level `hub: {url, token}` turns on `telemetry` and `meter` reporting to a hub, and gives an `apiKey` declared without `keys` the hub's consumer list. It fills in only what is absent and never declares `auth`. See [HUB.md](HUB.md).
+
 ## timeouts
 
 | Setting | Meaning |

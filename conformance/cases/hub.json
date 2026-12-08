@@ -1,0 +1,657 @@
+{
+  "suite": "hub",
+  "description": "HUB.md: what hub turns on, what it never does, and its failures.",
+  "cases": [
+    {
+      "id": "hub-consumers",
+      "spec": "apiKey declared without keys takes the hub's signed consumer list, fetched with the line's token.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "hubRequests": [
+          {
+            "method": "GET",
+            "path": "/line/v1/consumers"
+          },
+          {
+            "method": "GET",
+            "path": "/line/v1/key.jwk"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hub-consumers-unknown-key",
+      "spec": "A key not in the hub's list is refused.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_nobody"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "hub-plan-limits",
+      "spec": "Plans and their limits come with the hub's consumer list.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "plans": {
+            "growth": {
+              "rateLimit": {
+                "limit": 1,
+                "window": "60s"
+              }
+            }
+          },
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "headerMatches": {
+              "ratelimit-policy": "\"plan\";q=1;w=60"
+            }
+          }
+        },
+        {
+          "request": {
+            "method": "GET",
+            "path": "/orders",
+            "headers": {
+              "x-api-key": "k_live_acme"
+            }
+          },
+          "expect": {
+            "status": 429,
+            "upstreamNotCalled": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "hub-telemetry",
+      "spec": "hub turns on telemetry, exported to the hub with the line's token.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {}
+      },
+      "expect": {
+        "status": 200,
+        "otlp": [
+          {
+            "path": "/v1/traces",
+            "hub": true,
+            "contains": [
+              "orders-edge"
+            ]
+          }
+        ],
+        "hubRequests": [
+          {
+            "method": "POST",
+            "path": "/v1/traces"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hub-meter",
+      "spec": "hub turns on the meter, exported to the hub.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {}
+      },
+      "expect": {
+        "status": 200,
+        "otlp": [
+          {
+            "path": "/v1/metrics",
+            "hub": true,
+            "contains": [
+              "line.meter.calls"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "hub-explicit-telemetry-wins",
+      "spec": "A telemetry module declared with its own otlp reports there, not to the hub.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        },
+        "modules": {
+          "telemetry": {
+            "otlp": "${OTLP}"
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {}
+      },
+      "expect": {
+        "status": 200,
+        "otlp": [
+          {
+            "path": "/v1/traces",
+            "hub": false,
+            "contains": [
+              "orders-edge"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "hub-never-adds-auth",
+      "spec": "hub does not declare auth: a line without auth keeps admitting requests without a credential, and never fetches consumers.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {}
+      },
+      "expect": {
+        "status": 200,
+        "hubNotRequested": [
+          "/line/v1/consumers",
+          "/line/v1/key.jwk"
+        ]
+      }
+    },
+    {
+      "id": "hub-explicit-keys-win",
+      "spec": "apiKey declared with its own keys uses them, not the hub's.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key",
+              "keys": "${KEYS_FILE}"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": []
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "hubNotRequested": [
+          "/line/v1/consumers"
+        ]
+      }
+    },
+    {
+      "id": "hub-token-file",
+      "spec": "The token may be read from a file.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "file:${HUB_TOKEN_FILE}"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "id": "hub-key-pinned",
+      "spec": "With hub.key the line verifies against it and does not fetch the hub's key.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN",
+          "key": "${HUB_KEY}"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {
+          "x-api-key": "k_live_acme"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "hubNotRequested": [
+          "/line/v1/key.jwk"
+        ]
+      }
+    },
+    {
+      "id": "hub-no-key-not-needed",
+      "spec": "Without apiKey from the hub, the hub's key is never fetched, so a hub without one does not stop the line.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        }
+      },
+      "hub": {
+        "noKey": true
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders",
+        "headers": {}
+      },
+      "expect": {
+        "status": 200,
+        "hubNotRequested": [
+          "/line/v1/key.jwk"
+        ]
+      }
+    },
+    {
+      "id": "hub-token-refused",
+      "spec": "A hub that refuses the token, when the consumer list is needed, is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_WRONG_TOKEN"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "hub-token-literal",
+      "spec": "A literal token is a refusal to start: it must be env: or file:.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "conformance-hub-token"
+        }
+      },
+      "hub": {},
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "hub-token-unset",
+      "spec": "A token from an unset environment variable is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_NEVER_SET"
+        }
+      },
+      "hub": {},
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "hub-key-pinned-mismatch",
+      "spec": "A consumer list not signed by the pinned key is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN",
+          "key": "${BOUNDARY_KEY}"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "hub-signature-wrong",
+      "spec": "A consumer list whose signature does not verify against the hub's key is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        },
+        "sign": "wrong"
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    },
+    {
+      "id": "hub-key-missing",
+      "spec": "apiKey from the hub with no key to verify against is a refusal to start.",
+      "config": {
+        "line": "0.1",
+        "name": "orders-edge",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "hub": {
+          "url": "${HUB}",
+          "token": "env:LINE_TEST_HUB_TOKEN"
+        },
+        "modules": {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "name": "x-api-key"
+            }
+          }
+        }
+      },
+      "hub": {
+        "consumers": {
+          "keys": [
+            {
+              "consumer": "acme",
+              "key": "k_live_acme",
+              "plan": "growth"
+            }
+          ]
+        },
+        "noKey": true
+      },
+      "expect": {
+        "exitNonZero": true
+      }
+    }
+  ]
+}
