@@ -517,6 +517,126 @@
       }
     },
     {
+      "id": "jwt-resource-metadata",
+      "spec": "jwt.resourceMetadata: a 401 names it as resource_metadata (RFC 9728), with no error code when no credential was sent.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders",
+              "resourceMetadata": "https://api.example.com/.well-known/oauth-protected-resource",
+              "audiences": [
+                {
+                  "prefix": "/mcp",
+                  "audience": [
+                    "mcp",
+                    "mcp/{segment}"
+                  ],
+                  "resourceMetadata": "https://api.example.com/.well-known/oauth-protected-resource/mcp/{segment}"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/orders"
+      },
+      "expect": {
+        "status": 401,
+        "headerMatches": {
+          "www-authenticate": "^Bearer (?!.*error=).*resource_metadata=\"https://api\\.example\\.com/\\.well-known/oauth-protected-resource\""
+        },
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "jwt-resource-metadata-segment",
+      "spec": "audiences[].resourceMetadata wins on its prefix, {segment} filled; a token that does not verify adds error=\"invalid_token\".",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders",
+              "resourceMetadata": "https://api.example.com/.well-known/oauth-protected-resource",
+              "audiences": [
+                {
+                  "prefix": "/mcp",
+                  "audience": [
+                    "mcp",
+                    "mcp/{segment}"
+                  ],
+                  "resourceMetadata": "https://api.example.com/.well-known/oauth-protected-resource/mcp/{segment}"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/mcp/research",
+        "headers": {
+          "authorization": "Bearer not-a-jwt"
+        }
+      },
+      "expect": {
+        "status": 401,
+        "headerMatches": {
+          "www-authenticate": "^Bearer .*error=\"invalid_token\".*resource_metadata=\"https://api\\.example\\.com/\\.well-known/oauth-protected-resource/mcp/research\""
+        },
+        "upstreamNotCalled": true
+      }
+    },
+    {
+      "id": "jwt-resource-metadata-empty-segment",
+      "spec": "A {segment} that would be empty falls back to the line-wide resourceMetadata.",
+      "config": {
+        "line": "0.1",
+        "mode": "reverse",
+        "upstream": "${UPSTREAM}",
+        "modules": {
+          "auth": {
+            "jwt": {
+              "issuer": "${ISSUER}",
+              "audience": "orders",
+              "resourceMetadata": "https://api.example.com/.well-known/oauth-protected-resource",
+              "audiences": [
+                {
+                  "prefix": "/mcp",
+                  "audience": [
+                    "mcp",
+                    "mcp/{segment}"
+                  ],
+                  "resourceMetadata": "https://api.example.com/.well-known/oauth-protected-resource/mcp/{segment}"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "request": {
+        "method": "GET",
+        "path": "/mcp"
+      },
+      "expect": {
+        "status": 401,
+        "headerMatches": {
+          "www-authenticate": "resource_metadata=\"https://api\\.example\\.com/\\.well-known/oauth-protected-resource\"$"
+        },
+        "upstreamNotCalled": true
+      }
+    },
+    {
       "id": "jwt-wrong-signer",
       "spec": "A token signed by a key the issuer does not publish: 401.",
       "config": {

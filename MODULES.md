@@ -74,6 +74,8 @@ jwt:
       audience: [https://api.example.com/mcp, "https://api.example.com/mcp/{segment}"]
 ```
 
+**Pointing clients at the authorization server.** `jwt.resourceMetadata` is the URL of the resource's protected-resource metadata ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)). When set, every `401` and `insufficient_scope` `403` adds `resource_metadata="<url>"` to its `Bearer` challenge, so an OAuth client whose token is missing, expired or revoked can find where to get a new one. An `audiences` entry may set its own `resourceMetadata`, which wins on its prefix; `{segment}` is filled as it is for audiences, and one that would be empty falls back to the line-wide value. A `401` carries `error="invalid_token"` only when the request sent a credential ([RFC 6750 §3.1](https://www.rfc-editor.org/rfc/rfc6750#section-3.1)).
+
 **A token's plan.** `jwt.plan` takes a consumer's plan from the token: `{claim, scope, values, otherwise}`. The plan is the value of `claim` when the token carries `scope` (if set) and the value is one of `values` (if set); otherwise it is `otherwise` (if set), and otherwise the token passes with no plan; it is never refused for its plan. The scope says what was granted and the claim what was paid for; both have to agree.
 
 ```yaml
