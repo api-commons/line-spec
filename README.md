@@ -29,6 +29,8 @@ upstream: https://api.example.com
 
 That is a complete line. In `reverse` mode it forwards method, path, query, headers and body to the upstream unchanged; strips hop-by-hop headers; adds an [RFC 7239](https://www.rfc-editor.org/rfc/rfc7239) `Forwarded` header and nothing else; and answers an unreachable upstream with `502` as [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details. In `forward` mode there is no upstream — clients send absolute-form requests or open `CONNECT` tunnels, and the line carries them.
 
+`trustedProxies: 2` (optional, default 0) is how many proxies stand in front of the line, a CDN and a load balancer say. Each appends the address it was called from to `X-Forwarded-For`, so the line takes the client's address as the entry that many from the right, and believes nothing further left, which the client could have written. With too few entries, or 0, the client is the connection's own address. Every module that keys by address (rate limits, budgets, `Forwarded`) uses it.
+
 `health: /healthz` (optional) names a path the line answers itself: `GET` or `HEAD` on it returns `200` with `{"status": "ok"}` before any module runs, so a load balancer's checks are never authenticated, limited, metered, recorded or sent upstream. Any other method on it is proxied as usual.
 
 ## Adding modules

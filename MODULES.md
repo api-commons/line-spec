@@ -95,7 +95,7 @@ auth:
       - {origin: "https://*.example.com", plan: site}
 ```
 
-**Plans for every method.** A plan a token or an anonymous caller is on has the limits the `apiKey` keys document sets for it, exactly as a key's plan does. All anonymous callers are one consumer, so they share their plan's limits.
+**Plans for every method.** A plan a token or an anonymous caller is on has the limits the `apiKey` keys document sets for it, exactly as a key's plan does. All anonymous callers are one consumer, so they share their plan's limits, unless `perClient: true`: then the anonymous plan's rate limits are counted per client address (the line's `trustedProxies`, README), so one busy caller cannot spend everyone's allowance. The consumer is still `anonymous` in metering and telemetry.
 
 A plan's `rateLimit` may be a list of `{limit, window}` (per second and per day, say); each is counted per consumer. One is named `plan`; with several, each is named `plan-<window>` as written (`plan-1s`, `plan-24h`). Two limits in one plan with the same window length (`60s` and `1m`) are refused.
 
